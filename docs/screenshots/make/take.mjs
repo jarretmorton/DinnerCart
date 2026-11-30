@@ -10,6 +10,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { normalizeProduct } from '../../../web/js/kroger-shared.js';
 
 const requireGlobal = createRequire(`${execSync('npm root -g').toString().trim()}/`);
 const { chromium } = (() => { try { return createRequire(import.meta.url)('playwright'); } catch { return requireGlobal('playwright'); } })();
@@ -127,6 +128,7 @@ function relay(method, path, body) {
   if (path === '/prefs') return { prefs: { store: { locationId: '70100123', name: 'Fred Meyer Hawthorne', address: '3805 SE Hawthorne Blvd, Portland, OR' }, servings: 4, maxMinutes: 45, pantry: ['salt', 'black pepper', 'olive oil'], leaveOut: ['mushrooms'], minRating: 4 } };
   if (path === '/library') return method === 'GET' ? { recipes: [] } : { recipe: body.recipe };
   if (path === '/kroger/status') return { connected: true };
+  if (path === '/kroger/products') return { results: Object.fromEntries(body.terms.map((t) => [t, (PRODUCTS[t] || []).map(normalizeProduct)])) };
   if (path === '/search') return { results: Object.keys(RECIPES).map((url) => ({ url, title: RECIPES[url].name })) };
   if (path === '/recipe') return { recipe: RECIPES[body.url] };
   return {};
@@ -146,10 +148,6 @@ await page.route('https://relay.test/**', async (route) => {
 await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
   if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
   await route.fulfill(json({ candidates: [{ content: { parts: [{ text: JSON.stringify(gemini(JSON.parse(route.request().postData()))) }] } }] }));
-});
-await page.route('https://api.kroger.com/**', async (route) => {
-  const term = new URL(route.request().url()).searchParams.get('filter.term');
-  await route.fulfill(json({ data: PRODUCTS[term] || [] }));
 });
 await page.route('https://img.test/**', (route) => route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: readFileSync(`${DIR}${new URL(route.request().url()).pathname.slice(1)}`) }));
 
