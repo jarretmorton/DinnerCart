@@ -18,11 +18,12 @@ See [Run your own DinnerCart](#run-your-own-dinnercart).
 <p>
   <img width="200" alt="Search: the form with Easy on, and recipe results with a reason each one fits" src="docs/screenshots/search-night.png"/>
   <img width="200" alt="Search results: a picked recipe with Pick, Save and Cook" src="docs/screenshots/search.png"/>
-  <img width="200" alt="Cook: Before you start ticked off, the current step, and a running timer" src="docs/screenshots/cook.png"/>
   <img width="200" alt="Pick: shopping list matched to Fred Meyer products, ready to send" src="docs/screenshots/pick.png"/>
+  <img width="200" alt="Cook: Before you start ticked off, the current step, and a running timer" src="docs/screenshots/cook.png"/>
 </p>
 
-<sub>Search (night mode), a recipe card, Cook, and the matched shopping list.
+<sub>In the order you use it: Search (night mode), a recipe card, the matched
+shopping list, and Cook.
 Sample data; the food pictures are illustrations standing in for recipe and
 product photos. Retake them with `docs/screenshots/make/take.mjs`.</sub>
 
