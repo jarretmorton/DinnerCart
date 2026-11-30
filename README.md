@@ -18,11 +18,12 @@ See [Run your own DinnerCart](#run-your-own-dinnercart).
 <p>
   <img width="200" alt="Search: the form with Easy on, and recipe results with a reason each one fits" src="docs/screenshots/search-night.png"/>
   <img width="200" alt="Search results: a picked recipe with Pick, Save and Cook" src="docs/screenshots/search.png"/>
-  <img width="200" alt="Cook: Before you start ticked off, the current step, and a running timer" src="docs/screenshots/cook.png"/>
   <img width="200" alt="Pick: shopping list matched to Fred Meyer products, ready to send" src="docs/screenshots/pick.png"/>
+  <img width="200" alt="Cook: Before you start ticked off, the current step, and a running timer" src="docs/screenshots/cook.png"/>
 </p>
 
-<sub>Search (night mode), a recipe card, Cook, and the matched shopping list.
+<sub>In the order you use it: Search (night mode), a recipe card, the matched
+shopping list, and Cook.
 Sample data; the food pictures are illustrations standing in for recipe and
 product photos. Retake them with `docs/screenshots/make/take.mjs`.</sub>
 
@@ -394,6 +395,10 @@ the original page's instructions, and always links to the source page.
 - Free Cloudflare Workers get 10 ms of CPU per request. That's why each recipe page is parsed in its own request.
 - Cook needs the recipe page to publish its steps in `schema.org/Recipe` markup; pages that don't just link to the original. Gemini's rewrite is checked for missing ingredients and temperatures, but it can still get something wrong, so glance at the original for anything critical.
 - The Gemini free tier is rate-limited, and tightly: the strong model (`gemini-flash-latest`) can allow as few as 20 requests a day. A search uses about 2, Match 2 to 3, Cook 1 to 2. Each visit starts on the strong model. When it hits its limit, shows no sign of life within 30 seconds or isn't done within a minute (the same for Search, Match and Cook; Light, with nothing to switch to, gets the whole minute; requests are regular one-piece ones: streaming was tried and came out about 10 s slower on the phone), or is overloaded, the app switches to the light model (`gemini-flash-lite-latest`) until you reload; when it's the daily limit, every visit starts on Light until the limit resets (midnight Pacific). The Strong (anvil) / Light (feather) toggle in Config shows which model is active and can be switched by hand. Config → Check setup shows how long Gemini takes on this device; Config → Test Gemini speed (separate, since it's slow) compares a streamed and a regular request and times the same one-line test on a few other Flash-Lite and Flash models the key can use. Errors say what happened in plain words (daily limit used up and when it resets, no answer in time, bad key, offline). Adding billing to the Gemini key raises the limits.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The fonts and borrowed icons keep their own licenses, listed below.
 
 ## Credits
 
