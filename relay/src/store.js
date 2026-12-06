@@ -9,6 +9,7 @@
 //   library            saved recipe library (one JSON array, with each recipe's Cook steps)
 //   prefs              shared household preferences (store, pantry, rating floor, daily ideas, ...)
 //   usuals             the product the household chose for each shopping item, by item name
+//   plan               the meal plan: dinners by day, each a saved recipe or written in
 import { HttpError, sha256Hex } from './http.js';
 
 export const DAY = 86400;
@@ -224,4 +225,57 @@ export async function prefsUpdate(env, patch) {
   current.updatedAt = new Date().toISOString();
   await putJson(env, 'prefs', current);
   return current;
+}
+
+// ---- meal plan: what's for dinner each day, and who's making it. Each meal
+// is a saved recipe (recipeUrl, recipeId) or anything written in. Saved one
+// at a time so two phones don't overwrite each other; keeps 26 weeks back.
+
+const PLAN_KEY = 'plan';
+const PLAN_MAX = 500;
+const PLAN_KEEP_DAYS = 182;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ID_RE = /^[\w-]{1,40}$/;
+
+export async function planList(env) {
+  return (await getJson(env, PLAN_KEY)) || [];
+}
+
+function cleanMeal(meal) {
+  const title = str(meal?.title, 120);
+  if (!title) throw new HttpError(400, 'bad_meal', 'A meal needs a name.');
+  if (!DATE_RE.test(meal.date || '') || Number.isNaN(Date.parse(meal.date))) {
+    throw new HttpError(400, 'bad_meal', 'A meal needs a date (YYYY-MM-DD).');
+  }
+  const recipeUrl = /^https?:\/\//i.test(meal.recipeUrl || '') ? String(meal.recipeUrl).slice(0, 1000) : null;
+  const pos = Number(meal.pos);
+  return {
+    date: meal.date,
+    title,
+    recipeUrl,
+    recipeId: recipeUrl ? str(meal.recipeId, 40) : null,
+    cook: str(meal.cook, 40),
+    pos: Number.isFinite(pos) ? pos : Date.now(),
+  };
+}
+
+const byDay = (a, b) => a.date.localeCompare(b.date) || a.pos - b.pos;
+
+// Add or change one meal (moving it is changing its date). Returns it and the plan.
+export async function planSave(env, meal, now = new Date()) {
+  const clean = cleanMeal(meal);
+  if (meal.id != null && !ID_RE.test(String(meal.id))) throw new HttpError(400, 'bad_meal', 'Bad meal id.');
+  const id = meal.id ? String(meal.id) : crypto.randomUUID();
+  const cutoff = new Date(now.getTime() - PLAN_KEEP_DAYS * DAY * 1000).toISOString().slice(0, 10);
+  const entry = { id, ...clean, updatedAt: now.toISOString() };
+  const meals = [...(await planList(env)).filter((m) => m.id !== id && m.date >= cutoff), entry].sort(byDay).slice(-PLAN_MAX);
+  await putJson(env, PLAN_KEY, meals);
+  return { meal: entry, meals };
+}
+
+export async function planDelete(env, id) {
+  const list = await planList(env);
+  const meals = list.filter((m) => m.id !== id);
+  if (meals.length !== list.length) await putJson(env, PLAN_KEY, meals);
+  return meals;
 }

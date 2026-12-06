@@ -33,6 +33,7 @@
     <nav>
       <a href="#find" data-nav="find" aria-label="Search"><span class="nav-icon" aria-hidden="true" data-icon="search"></span><span class="nav-label">Search</span></a>
       <a href="#cart" data-nav="cart" aria-label="Pick"><span class="nav-icon" aria-hidden="true" data-icon="cart"></span><span class="nav-label">Pick</span> <span class="badge" id="pick-count" hidden></span></a>
+      <a href="#plan" data-nav="plan" aria-label="Plan"><span class="nav-icon" aria-hidden="true" data-icon="calendar"></span><span class="nav-label">Plan</span></a>
       <a href="#recipes" data-nav="recipes" aria-label="Save"><span class="nav-icon" aria-hidden="true" data-icon="book"></span><span class="nav-label">Save</span></a>
       <a href="#settings" data-nav="settings" aria-label="Config"><span class="nav-icon" aria-hidden="true" data-icon="gear"></span><span class="nav-label">Config</span></a>
     </nav>
@@ -71,6 +72,14 @@
       <div id="picked"></div>
       <div id="cart-status" class="status" hidden></div>
       <div id="cart"></div>
+    </section>
+
+    <!-- ============ PLAN (#plan, the week's dinners) ============ -->
+    <section id="view-plan" class="view" hidden>
+      <div id="plan-status" class="status" hidden></div>
+      <div id="plan"></div>
+      <datalist id="plan-recipes"></datalist>
+      <datalist id="plan-cooks"></datalist>
     </section>
 
     <!-- ============ SAVE (#recipes, the saved library) ============ -->
@@ -124,7 +133,7 @@
           <div class="wide actions">
             <button type="button" class="drop" id="sign-out-btn">Sign out</button>
           </div>
-          <p class="wide hint">Signs this phone out: forgets the relay password, Gemini key and everything DinnerCart keeps here. Saved recipes, household settings and the Fred Meyer connection stay for the rest of the household.</p>
+          <p class="wide hint">Signs this phone out: forgets the relay password, Gemini key and everything DinnerCart keeps here. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay for the rest of the household.</p>
         </form>
       </details>
 

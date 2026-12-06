@@ -36,6 +36,16 @@ const PATHS = {
   // Opens another site (e.g. the Fred Meyer cart).
   external: '<path d="M7 17 17 7"/><path d="M8.5 7H17v8.5"/>',
   share: '<path d="M12 14.5v-11"/><path d="M8 7.5l4-4 4 4"/><path d="M8.5 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-2"/>',
+  // Plan tab: a week on a wall calendar.
+  calendar: '<rect x="3.8" y="5" width="16.4" height="15" rx="2.2"/><path d="M3.8 9.6h16.4M8.2 3.2v3.6M15.8 3.2v3.6"/><path d="M7.6 13.2h.01M12 13.2h.01M16.4 13.2h.01M7.6 16.6h.01M12 16.6h.01"/>',
+  // Who's cooking on a planned meal.
+  chef: '<path d="M7.5 14.2v5.3h9v-5.3"/><path d="M7.5 14.2a3.4 3.4 0 0 1-.6-6.7 4.2 4.2 0 0 1 8.1-1.3 3.5 3.5 0 0 1 2.1 6.4 3.4 3.4 0 0 1-.6 1.6z"/><path d="M7.5 16.9h9"/>',
+  // Drag handle on a planned meal.
+  grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+  'chevron-up': '<path d="M6.5 14.5 12 9l5.5 5.5"/>',
+  'chevron-down': '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
+  'chevron-left': '<path d="M14.5 6.5 9 12l5.5 5.5"/>',
+  'chevron-right': '<path d="M9.5 6.5 15 12l-5.5 5.5"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.1"/>',
 };
 

@@ -8,7 +8,7 @@ import { corsHeaders, requirePassword } from './auth.js';
 import { HttpError, errorResponse, json, readJson } from './http.js';
 import * as kroger from './kroger.js';
 import { fetchRecipe, searchMany } from './search.js';
-import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, prefsGet, prefsUpdate, usualSet, usualsGet } from './store.js';
+import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, planDelete, planList, planSave, prefsGet, prefsUpdate, usualSet, usualsGet } from './store.js';
 
 const routes = {
   'GET /health': async (_req, env) => ({
@@ -83,6 +83,20 @@ const routes = {
     const id = new URL(req.url).searchParams.get('id');
     if (!id) throw new HttpError(400, 'bad_request', 'Missing id.');
     return { removed: await libraryDelete(env, id) };
+  },
+
+  // The meal plan: GET it all, PUT one meal (new, changed or moved), DELETE one.
+  'GET /plan': async (_req, env) => ({ meals: await planList(env) }),
+
+  'PUT /plan': async (req, env) => {
+    const body = await readJson(req);
+    return planSave(env, body.meal);
+  },
+
+  'DELETE /plan': async (req, env) => {
+    const id = new URL(req.url).searchParams.get('id');
+    if (!id) throw new HttpError(400, 'bad_request', 'Missing id.');
+    return { meals: await planDelete(env, id) };
   },
 
   'GET /prefs': async (_req, env) => ({ prefs: await prefsGet(env) }),

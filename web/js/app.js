@@ -12,12 +12,13 @@ import { escapeHtml as h, money } from './util.js';
 import { IDEAS, generateIdeas, rotatePlaceholder, todayKey } from './suggestions.js';
 import { hydrateIcons, icon } from './icons.js';
 import { groupByRecency } from './library.js';
+import { addDays, cookNames, dayLabel, isoDate, mealFrom, mealsOn, weekDays, weekLabel, weekStart } from './plan.js';
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
 import { makeSetupLink, readSetupLink } from './setup-link.js';
 
 const $ = (sel) => document.querySelector(sel);
-const VIEWS = ['find', 'cart', 'recipes', 'settings'];
+const VIEWS = ['find', 'cart', 'plan', 'recipes', 'settings'];
 // These open the Fred Meyer app on phones that have it installed. The Kroger
 // API can't read orders, so "orders" is Fred Meyer's purchases page (newest first).
 const FM_CART_URL = 'https://www.fredmeyer.com/cart';
@@ -137,6 +138,7 @@ function syncButtons() {
   document.querySelectorAll('[data-action="lib-delete"]').forEach((b) => b.classList.remove('on'));
   $('[data-action="build-cart"]')?.classList.toggle('on', listMatchesPicks());
   $('[data-action="send-cart"]')?.classList.toggle('on', listSent());
+  $('[data-action="plan-pick"]')?.classList.toggle('on', weekRecipes().every((r) => isPicked(r.url)));
 }
 
 function allKnownRecipes() {
@@ -178,6 +180,7 @@ function route() {
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === view));
   if (view === 'find') renderResults();
   if (view === 'cart') renderCart();
+  if (view === 'plan') loadPlan();
   if (view === 'recipes') loadLibrary();
   if (view === 'settings') renderSettings();
   renderTray(view);
@@ -580,6 +583,264 @@ async function sendCart() {
   });
 }
 
+// ---------------------------------------------------------------- plan
+
+// The household's dinners by day, shared through the relay. Each meal is a
+// saved recipe (picked from Save by name) or anything written in, with who's
+// making it. Move one by dragging its handle to another day, with its
+// up/down arrows (a day at a time), or by changing its day when editing it.
+let plan = null; // meals, as the relay last returned them
+let planWeek = weekStart(isoDate(new Date()));
+let planAdding = null; // the day whose Add form is open
+let planEditing = null; // the meal open for editing
+
+const newId = () => globalThis.crypto?.randomUUID?.() || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const planMeal = (id) => (plan || []).find((m) => m.id === id);
+// Saved recipes planned this week, for "Pick this week's recipes".
+function weekRecipes() {
+  const days = new Set(weekDays(planWeek));
+  const out = new Map();
+  for (const m of plan || []) {
+    const saved = days.has(m.date) && m.recipeUrl && savedEntry(m.recipeUrl);
+    if (saved) out.set(saved.url, saved);
+  }
+  return [...out.values()];
+}
+
+async function loadPlan() {
+  const status = $('#plan-status');
+  if (!configured()) {
+    setStatus(status, 'Set up the relay in Config to plan meals.', 'error');
+    return;
+  }
+  renderPlan();
+  try {
+    if (!plan) setStatus(status, 'Loading the plan…');
+    // Always fetched: the other phone may have changed it.
+    const [meals, saved] = await Promise.all([relay().plan(), library ? null : relay().library()]);
+    plan = meals.meals;
+    if (saved) library = saved.recipes;
+    setStatus(status, '');
+  } catch (err) {
+    setStatus(status, err.message, 'error');
+    plan = plan || [];
+  }
+  renderPlan();
+}
+
+function planMealRow(m) {
+  const open = planEditing === m.id;
+  const saved = m.recipeUrl && savedEntry(m.recipeUrl);
+  return `
+    <li class="plan-meal ${open ? 'open' : ''}" data-id="${h(m.id)}">
+      <span class="grip" data-drag="${h(m.id)}" title="Drag to another day" aria-hidden="true">${icon('grip')}</span>
+      <button type="button" class="plan-main" data-action="plan-edit" data-id="${h(m.id)}" aria-expanded="${open}">
+        <span class="plan-title">${m.recipeUrl ? icon('book') : ''}${h(m.title)}</span>
+        ${m.cook ? `<span class="plan-cook">${icon('chef')} ${h(m.cook)}</span>` : ''}
+      </button>
+      <span class="plan-move">
+        <button type="button" class="link" data-action="plan-move" data-id="${h(m.id)}" data-delta="-1" aria-label="Move to ${h(dayLabel(addDays(m.date, -1)))}">${icon('chevron-up')}</button>
+        <button type="button" class="link" data-action="plan-move" data-id="${h(m.id)}" data-delta="1" aria-label="Move to ${h(dayLabel(addDays(m.date, 1)))}">${icon('chevron-down')}</button>
+      </span>
+      ${open ? `
+        <form class="plan-form" data-form="plan-edit" data-id="${h(m.id)}">
+          <label>Meal <input name="title" list="plan-recipes" value="${h(m.title)}" required autocomplete="off"></label>
+          <label>Who's cooking <input name="cook" list="plan-cooks" value="${h(m.cook || '')}" autocomplete="off"></label>
+          <label>Day <input name="date" type="date" value="${h(m.date)}" required></label>
+          <div class="actions">
+            <button type="submit" class="save small">Save</button>
+            ${saved ? `
+              <button type="button" class="go small ${isPicked(saved.url) ? 'on' : ''}" data-action="toggle-pick" data-url="${h(saved.url)}">${isPicked(saved.url) ? `${icon('check')} Picked` : `${icon('cart')} Pick`}</button>
+              <button type="button" class="go small ${hasCook(saved.url) ? 'on' : ''}" data-action="cook" data-url="${h(saved.url)}">${icon('pan')} Cook</button>` : ''}
+            <button type="button" class="small clear" data-action="plan-remove" data-id="${h(m.id)}">${icon('trash')} Remove</button>
+          </div>
+          ${m.recipeUrl ? `<p class="small-text">${extLink(h(m.recipeUrl), 'Open the recipe')}</p>` : ''}
+        </form>` : ''}
+    </li>`;
+}
+
+function renderPlan() {
+  const el = $('#plan');
+  // Keep anything half typed in an open form across the redraw.
+  const typed = [...el.querySelectorAll('.plan-form input')].map((i) => [`${i.form.dataset.form}:${i.form.dataset.id || i.form.dataset.date}:${i.name}`, i.value]);
+  const focused = document.activeElement?.closest?.('#plan') ? document.activeElement.name : null;
+  const today = isoDate(new Date());
+  const thisWeek = weekStart(today);
+  const meals = plan || [];
+  const toPick = weekRecipes();
+  el.innerHTML = `
+    <div class="card plan-week">
+      <div class="plan-week-head">
+        <button type="button" class="link" data-action="plan-week" data-delta="-7" aria-label="Previous week">${icon('chevron-left')}</button>
+        <div class="plan-week-title">
+          <h2>${h(weekLabel(planWeek))}</h2>
+          ${planWeek === thisWeek ? '<span class="muted small-text">This week</span>'
+            : `<button type="button" class="small link" data-action="plan-week" data-delta="0">Back to this week</button>`}
+        </div>
+        <button type="button" class="link" data-action="plan-week" data-delta="7" aria-label="Next week">${icon('chevron-right')}</button>
+      </div>
+      ${weekDays(planWeek).map((day) => `
+        <section class="plan-day ${day === today ? 'today' : ''} ${day < today ? 'past' : ''}" data-date="${day}">
+          <div class="plan-day-head">
+            <h3>${h(dayLabel(day))}</h3>${day === today ? '<span class="tag">Today</span>' : ''}
+            <button type="button" class="small link" data-action="plan-add" data-date="${day}">${icon('plus')} Add</button>
+          </div>
+          <ul class="plan-meals">${mealsOn(meals, day).map(planMealRow).join('')}</ul>
+          ${planAdding === day ? `
+            <form class="plan-form" data-form="plan-add" data-date="${day}">
+              <label>Meal <input name="title" list="plan-recipes" placeholder="A saved recipe, or write one in" required autocomplete="off"></label>
+              <label>Who's cooking <input name="cook" list="plan-cooks" autocomplete="off"></label>
+              <div class="actions">
+                <button type="submit" class="go small">${icon('plus')} Add</button>
+                <button type="button" class="small clear" data-action="plan-cancel">Cancel</button>
+              </div>
+            </form>` : ''}
+        </section>`).join('')}
+    </div>
+    ${toPick.length ? `<div class="actions plan-actions"><button type="button" class="go" data-action="plan-pick">${icon('cart')} Pick this week's ${toPick.length === 1 ? 'recipe' : `${toPick.length} recipes`}</button></div>` : ''}`;
+  $('#plan-recipes').innerHTML = (library || []).map((r) => `<option value="${h(r.name)}"></option>`).join('');
+  $('#plan-cooks').innerHTML = cookNames(meals).map((n) => `<option value="${h(n)}"></option>`).join('');
+  for (const [key, value] of typed) {
+    const [form, id, name] = key.split(':');
+    const input = el.querySelector(`.plan-form[data-form="${form}"][data-${form === 'plan-add' ? 'date' : 'id'}="${CSS.escape(id)}"] [name="${name}"]`);
+    if (input) input.value = value;
+  }
+  if (focused) el.querySelector(`.plan-form [name="${focused}"]`)?.focus();
+  syncButtons();
+}
+
+// Shown at once, then saved; the relay's answer (with the other phone's
+// changes) replaces the local copy.
+async function savePlanMeal(meal) {
+  const before = plan;
+  plan = [...(plan || []).filter((m) => m.id !== meal.id), meal];
+  renderPlan();
+  try {
+    plan = (await relay().planSave(meal)).meals;
+  } catch (err) {
+    plan = before;
+    toast(`Couldn't save the plan: ${err.message}`, 'error');
+  }
+  renderPlan();
+}
+
+// To another day, at the end of that day's meals.
+function movePlanMeal(id, date) {
+  const m = planMeal(id);
+  if (!m || !date || date === m.date) return;
+  savePlanMeal({ ...m, date, pos: Date.now() });
+  if (!weekDays(planWeek).includes(date)) toast(`Moved to ${dayLabel(date)}`);
+}
+
+async function removePlanMeal(id) {
+  const m = planMeal(id);
+  if (!m) return;
+  await painted();
+  if (!confirm(`Remove “${m.title}” from the plan (for both of you)?`)) return syncButtons();
+  const before = plan;
+  plan = plan.filter((x) => x.id !== id);
+  planEditing = null;
+  renderPlan();
+  try {
+    plan = (await relay().planDelete(id)).meals;
+  } catch (err) {
+    plan = before;
+    toast(`Couldn't remove it: ${err.message}`, 'error');
+  }
+  renderPlan();
+}
+
+function pickWeek() {
+  let added = 0;
+  for (const recipe of weekRecipes()) {
+    if (isPicked(recipe.url)) continue;
+    state.selected.push({ recipe, servings: prefs.servings || recipe.servings || storage.DEFAULT_SERVINGS });
+    added++;
+  }
+  persist();
+  toast(added ? `Picked ${plural(added, 'recipe')}. Match them on Pick.` : 'Already picked.');
+  route();
+}
+
+document.addEventListener('submit', (e) => {
+  const form = e.target.closest('.plan-form');
+  if (!form) return;
+  e.preventDefault();
+  const typed = Object.fromEntries(new FormData(form));
+  if (!String(typed.title || '').trim()) return syncButtons();
+  if (form.dataset.form === 'plan-add') {
+    const date = form.dataset.date;
+    planAdding = null;
+    savePlanMeal({ ...mealFrom({ ...typed, date }, library), id: newId(), pos: Date.now() });
+  } else {
+    const prev = planMeal(form.dataset.id);
+    if (!prev) return;
+    const meal = mealFrom(typed, library, prev);
+    if (meal.date !== prev.date) meal.pos = Date.now();
+    planEditing = null;
+    savePlanMeal(meal);
+    if (!weekDays(planWeek).includes(meal.date)) toast(`Moved to ${dayLabel(meal.date)}`);
+  }
+});
+
+// Drag a meal by its handle onto another day. Pointer events, so it works
+// with a finger as well as a mouse; the page scrolls near the top and bottom.
+let drag = null;
+function dayUnder(x, y) {
+  return document.elementFromPoint(x, y)?.closest('#plan .plan-day') || null;
+}
+function dragScroll() {
+  if (!drag) return;
+  const edge = 90;
+  const step = drag.y < edge ? -(edge - drag.y) / 5 : drag.y > innerHeight - edge ? (drag.y - innerHeight + edge) / 5 : 0;
+  if (step) {
+    scrollBy(0, step);
+    dragOver(dayUnder(drag.x, drag.y));
+  }
+  requestAnimationFrame(dragScroll);
+}
+function dragOver(day) {
+  if (drag.over === day) return;
+  drag.over?.classList.remove('drop-here');
+  drag.over = day;
+  day?.classList.add('drop-here');
+}
+$('#plan').addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest('[data-drag]');
+  if (!grip || drag || e.button > 0) return;
+  e.preventDefault();
+  const row = grip.closest('.plan-meal');
+  const rect = row.getBoundingClientRect();
+  const ghost = row.cloneNode(true);
+  ghost.querySelector('.plan-form')?.remove();
+  ghost.classList.add('plan-ghost');
+  Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
+  document.body.append(ghost);
+  row.classList.add('dragging');
+  grip.setPointerCapture(e.pointerId);
+  drag = { id: grip.dataset.drag, row, ghost, offset: e.clientY - rect.top, x: e.clientX, y: e.clientY, over: null };
+  dragOver(row.closest('.plan-day'));
+  requestAnimationFrame(dragScroll);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  drag.ghost.style.top = `${e.clientY - drag.offset}px`;
+  dragOver(dayUnder(e.clientX, e.clientY));
+});
+function endDrag(drop) {
+  if (!drag) return;
+  const { id, row, ghost, over } = drag;
+  drag = null;
+  ghost.remove();
+  row.classList.remove('dragging');
+  over?.classList.remove('drop-here');
+  if (drop && over) movePlanMeal(id, over.dataset.date);
+}
+document.addEventListener('pointerup', () => endDrag(true));
+document.addEventListener('pointercancel', () => endDrag(false));
+
 // ---------------------------------------------------------------- library
 
 async function loadLibrary(force = false) {
@@ -950,6 +1211,29 @@ document.addEventListener('click', async (e) => {
         library = library.filter((r) => r.id !== id);
         renderLibrary();
       });
+    case 'plan-week':
+      planWeek = Number(btn.dataset.delta) ? addDays(planWeek, Number(btn.dataset.delta)) : weekStart(isoDate(new Date()));
+      planAdding = null;
+      planEditing = null;
+      return renderPlan();
+    case 'plan-add':
+      planAdding = planAdding === btn.dataset.date ? null : btn.dataset.date;
+      planEditing = null;
+      renderPlan();
+      return $('#plan .plan-form [name="title"]')?.focus();
+    case 'plan-cancel':
+      planAdding = null;
+      return renderPlan();
+    case 'plan-edit':
+      planEditing = planEditing === id ? null : id;
+      planAdding = null;
+      return renderPlan();
+    case 'plan-move': {
+      const m = planMeal(id);
+      return m && movePlanMeal(id, addDays(m.date, Number(btn.dataset.delta)));
+    }
+    case 'plan-remove': return removePlanMeal(id);
+    case 'plan-pick': return pickWeek();
     case 'build-cart': return buildCart();
     case 'clear-results':
       state.results = null;

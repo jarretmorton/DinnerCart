@@ -376,3 +376,42 @@ test('family rating on a saved recipe: set, change, clear, kept on re-save, vali
   assert.equal((await rate('great')).status, 400);
   assert.equal((await rate('happy', 'nope')).status, 404);
 });
+
+test('meal plan: add, move, edit, delete, validate, prune old weeks', async () => {
+  const env = makeEnv();
+  const put = async (meal) => handle(req('PUT', '/plan', { body: { meal } }), env);
+  const meals = async () => (await (await handle(req('GET', '/plan'), env)).json()).meals;
+  assert.deepEqual(await meals(), []);
+
+  const added = await (await put({ date: '2099-01-05', title: '  Tacos ', cook: 'Sam', pos: 2 })).json();
+  assert.match(added.meal.id, /^[\w-]+$/);
+  assert.equal(added.meal.title, 'Tacos');
+  assert.equal(added.meal.cook, 'Sam');
+  assert.equal(added.meal.recipeUrl, null);
+  await put({ id: 'm2', date: '2099-01-05', title: 'Orzo', recipeUrl: 'https://x.example/orzo', recipeId: 'abc', pos: 1 });
+  assert.deepEqual((await meals()).map((m) => m.title), ['Orzo', 'Tacos'], 'sorted by day, then position');
+
+  // Moving is saving with a new date; the id stays.
+  const moved = await (await put({ ...added.meal, date: '2099-01-04' })).json();
+  assert.equal(moved.meal.id, added.meal.id);
+  assert.deepEqual(moved.meals.map((m) => `${m.date} ${m.title}`), ['2099-01-04 Tacos', '2099-01-05 Orzo']);
+  assert.equal(moved.meals.length, 2, 'moved, not copied');
+
+  // Unknown ids are added (the other phone may have removed it meanwhile).
+  await put({ id: 'm9', date: '2099-01-06', title: 'Soup', recipeId: 'ignored-without-url' });
+  assert.equal((await meals()).find((m) => m.id === 'm9').recipeId, null);
+
+  for (const bad of [{ date: '2099-01-05' }, { date: 'Monday', title: 'x' }, { date: '2099-13-45', title: 'x' }, { id: 'a b', date: '2099-01-05', title: 'x' }]) {
+    const res = await put(bad);
+    assert.equal(res.status, 400, JSON.stringify(bad));
+  }
+
+  const del = await (await handle(req('DELETE', '/plan?id=m2'), env)).json();
+  assert.deepEqual(del.meals.map((m) => m.id).sort(), [added.meal.id, 'm9'].sort());
+  assert.equal((await handle(req('DELETE', '/plan'), env)).status, 400);
+
+  // Meals more than 26 weeks old are dropped on the next save.
+  await env.DC_KV.put('plan', JSON.stringify([{ id: 'old', date: '2000-01-01', title: 'Old', pos: 0 }, ...(await meals())]));
+  await put({ date: '2099-01-07', title: 'Pizza' });
+  assert.equal((await meals()).some((m) => m.id === 'old'), false);
+});
