@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, cookNames, findSaved, mealFrom, mealsOn, weekDays, weekStart } from '../web/js/plan.js';
+import { addDays, cookNames, findSaved, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekStart } from '../web/js/plan.js';
 
 test('weeks start on Monday, in local dates', () => {
   assert.equal(weekStart('2026-12-06'), '2026-11-30', 'Sunday belongs to the week before');
@@ -50,4 +50,20 @@ test('editing a linked meal keeps the link unless the name changes', () => {
   assert.equal(mealFrom({ title: 'Old Saved Name', cook: 'Sam' }, library, prev).recipeUrl, 'https://x.example/gone');
   assert.equal(mealFrom({ title: 'Pizza night' }, library, prev).recipeUrl, null);
   assert.equal(mealFrom({ title: 'Tacos' }, library, prev).recipeId, 'r2');
+});
+
+test('the Add list puts the most recently picked first, then the rest by when saved', () => {
+  const saved = [
+    { name: 'Saved long ago', savedAt: '2026-01-01' },
+    { name: 'Picked last month', site: 'soups.example', savedAt: '2026-02-01', lastPickedAt: '2026-11-01' },
+    { name: 'Saved yesterday', savedAt: '2026-12-05' },
+    { name: 'Picked this week', savedAt: '2026-03-01', lastPickedAt: '2026-12-04' },
+  ];
+  const names = (list) => list.map((r) => r.name);
+  assert.deepEqual(names(recipesByRecentPick(saved)), ['Picked this week', 'Picked last month', 'Saved yesterday', 'Saved long ago']);
+  assert.deepEqual(names(recipesByRecentPick(saved, 'saved')), ['Saved yesterday', 'Saved long ago'], 'typing narrows it');
+  assert.deepEqual(names(recipesByRecentPick(saved, 'SOUPS')), ['Picked last month'], 'by site too');
+  assert.equal(recipesByRecentPick(saved, 'picked last month').length, 4, 'a chosen recipe keeps the whole list');
+  assert.deepEqual(recipesByRecentPick(null), []);
+  assert.equal(saved[0].name, 'Saved long ago', 'the library itself is not reordered');
 });

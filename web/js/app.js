@@ -12,7 +12,7 @@ import { escapeHtml as h, money } from './util.js';
 import { IDEAS, generateIdeas, rotatePlaceholder, todayKey } from './suggestions.js';
 import { hydrateIcons, icon } from './icons.js';
 import { groupByRecency } from './library.js';
-import { addDays, cookNames, dayLabel, isoDate, mealFrom, mealsOn, weekDays, weekLabel, weekStart } from './plan.js';
+import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekLabel, weekStart } from './plan.js';
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
 import { makeSetupLink, readSetupLink } from './setup-link.js';
@@ -688,7 +688,8 @@ function renderPlan() {
           <ul class="plan-meals">${mealsOn(meals, day).map(planMealRow).join('')}</ul>
           ${planAdding === day ? `
             <form class="plan-form" data-form="plan-add" data-date="${day}">
-              <label>Meal <input name="title" list="plan-recipes" placeholder="A saved recipe, or write one in" required autocomplete="off"></label>
+              <label>Meal <input name="title" placeholder="Choose a saved recipe below, or write one in" required autocomplete="off"></label>
+              <div class="plan-picker" aria-label="Saved recipes, most recently picked first"></div>
               <label>Who's cooking <input name="cook" list="plan-cooks" autocomplete="off"></label>
               <div class="actions">
                 <button type="submit" class="go small">${icon('plus')} Add</button>
@@ -705,9 +706,38 @@ function renderPlan() {
     const input = el.querySelector(`.plan-form[data-form="${form}"][data-${form === 'plan-add' ? 'date' : 'id'}="${CSS.escape(id)}"] [name="${name}"]`);
     if (input) input.value = value;
   }
+  el.querySelectorAll('.plan-form[data-form="plan-add"]').forEach(renderPicker);
   if (focused) el.querySelector(`.plan-form [name="${focused}"]`)?.focus();
   syncButtons();
 }
+
+// The Add form's scrolling list of saved recipes, most recently picked
+// first. Typing narrows it; tapping one puts its name in the Meal field.
+const pickNote = (r) => (r.lastPickedAt
+  ? `Picked ${shortDate(r.lastPickedAt)}${r.pickedCount > 1 ? ` · ${r.pickedCount}× so far` : ''}`
+  : r.savedAt ? `Saved ${shortDate(r.savedAt)}, not picked yet` : '');
+function renderPicker(form) {
+  const box = form.querySelector('.plan-picker');
+  const typed = form.elements.title.value;
+  const chosen = findSaved(library, typed);
+  const list = recipesByRecentPick(library, typed);
+  box.innerHTML = list.length
+    ? list.map((r) => `
+        <button type="button" class="plan-pick ${r === chosen ? 'chosen' : ''}" data-action="plan-choose" data-name="${h(r.name)}" aria-pressed="${r === chosen}">
+          <span class="thumb">${r.image ? `<img src="${h(r.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="dcImageFallback(this)">` : `<span class="noimg">${icon('bowl')}</span>`}</span>
+          <span class="txt"><span class="name">${h(r.name)}</span><span class="muted small-text">${h(pickNote(r))}</span></span>
+          ${r === chosen ? icon('check') : ''}
+        </button>`).join('')
+    : `<p class="muted small-text">${library?.length ? 'No saved recipe matches. Add writes it in as typed.' : 'Nothing saved yet. Write one in.'}</p>`;
+  // Keep the chosen one in view inside the list (without scrolling the page).
+  const on = box.querySelector('.chosen');
+  if (on && (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = on.offsetTop - box.offsetTop;
+  else if (!on) box.scrollTop = 0;
+}
+document.addEventListener('input', (e) => {
+  const form = e.target.closest?.('.plan-form[data-form="plan-add"]');
+  if (form && e.target.name === 'title') renderPicker(form);
+});
 
 // Shown at once, then saved; the relay's answer (with the other phone's
 // changes) replaces the local copy.
@@ -1221,6 +1251,11 @@ document.addEventListener('click', async (e) => {
       planEditing = null;
       renderPlan();
       return $('#plan .plan-form [name="title"]')?.focus();
+    case 'plan-choose': {
+      const form = btn.closest('.plan-form');
+      form.elements.title.value = btn.dataset.name;
+      return renderPicker(form);
+    }
     case 'plan-cancel':
       planAdding = null;
       return renderPlan();
