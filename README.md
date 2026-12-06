@@ -12,7 +12,7 @@ recipe into easy, scaled, step-by-step instructions with timers.
 - Relay: `https://dinnercart-relay.jarret-morton.workers.dev`
 
 Want it for your household? Each household runs its own copy: its own site,
-relay, Fred Meyer login, shared recipes and password. It's all free tiers.
+relay, Fred Meyer login, shared recipes, meal plan and password. It's all free tiers.
 See [Run your own DinnerCart](#run-your-own-dinnercart).
 
 <p>
@@ -42,6 +42,8 @@ product photos. Retake them with `docs/screenshots/make/take.mjs`.</sub>
           ─────────────────────────────────────► /kroger/cart ─► PUT /cart/add
  Cook: the page's own steps ─► Gemini: easy steps, checked
           ─────────────────────────────────────► /library (kept with saved recipes)
+ Plan: the week's dinners, who's cooking
+          ─────────────────────────────────────► /plan
 ```
 
 The relay exists because browsers can't call Brave or recipe sites directly
@@ -63,6 +65,7 @@ single-use `state` value.
 | `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
 | `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
 | `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older). |
+| `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
 | `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
 | `web/js/setup-link.js` | The "Share setup link" that sets up another phone in one tap. |
 | `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
@@ -165,7 +168,7 @@ app's Config tab and stored only in that browser's localStorage.
 
 Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device.
 
-**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, Gemini key and its searches, picks and list. Saved recipes, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
+**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, Gemini key and its searches, picks and list. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
 
 ### 7. The rest of the household
 
@@ -190,8 +193,8 @@ and paste a setup link from **Share setup link**, or type the settings in.
 
 ## Using it
 
-Four tabs: **Search**, **Pick** (this shop's recipes and shopping list),
-**Save** (your shared recipes) and **Config**. On narrow screens the tabs show
+Five tabs: **Search**, **Pick** (this shop's recipes and shopping list),
+**Plan** (the week's dinners), **Save** (your shared recipes) and **Config**. On narrow screens the tabs show
 icons only. The app opens on Search (Config until it's set up); a reload
 stays on the tab you were on, except Config. An app left on Config in the
 background for 10 minutes or more also comes back on Search.
@@ -256,6 +259,28 @@ Give each saved recipe a **family rating**: tap the happy (*Loved it*), meh
 clear it. It's one rating for the household, shared by both phones, and it
 shows on the recipe in Search results too. **Suggest** leans toward dishes
 like the ones you loved and steers clear of anything like the ones you didn't.
+
+### Plan
+
+The household's dinners, a week at a time (Monday to Sunday), shared by
+both phones. Step through weeks with the arrows; **Back to this week**
+returns to today's.
+
+- **Add** on any day opens two fields. **Meal**: start typing and your
+  saved recipes come up; choose one and the meal links to it (marked with
+  the book icon). Or write in anything: "Leftovers", "Dinner out". **Who's
+  cooking** suggests names used before.
+- Tap a meal to edit it: rename it, change who's cooking or its day, or
+  **Remove** it. A meal linked to a saved recipe also gets **Pick**, **Cook**
+  and a link to the recipe.
+- **Moving meals:** drag a meal by its handle (the dots on its left) onto
+  another day; the page scrolls if you hold it near the top or bottom. The
+  up and down arrows move it a day earlier or later, even into the next or
+  previous week. To move it further, change its day when editing it.
+- **Pick this week's recipes** picks every saved recipe planned for the
+  week shown, ready to match on Pick.
+
+The plan keeps 26 weeks of history.
 
 ### Cook
 
@@ -383,6 +408,9 @@ All routes need `X-Relay-Password`, except the OAuth callback.
 | `GET/POST/DELETE /library` | `{recipe}` / `?id=` | shared recipe library (`savedAt`, `lastPickedAt`, `pickedCount` and Cook steps per recipe) |
 | `POST /library/picked` | `{recipes: [..≤20]}` | saves recipes just sent to the cart and records the pick; returns the library |
 | `POST /library/rating` | `{id, rating}` (`happy`, `meh`, `sad` or `null`) | sets or clears a saved recipe's family rating (`familyRating`, `ratedAt`) |
+| `GET /plan` | | `{meals: [{id, date, title, cook, recipeUrl, recipeId, pos, updatedAt}]}`, the meal plan |
+| `PUT /plan` | `{meal}` | adds or changes one meal (moving it is a new `date`); returns `{meal, meals}`. Keeps 26 weeks back |
+| `DELETE /plan` | `?id=` | removes one meal; returns `{meals}` |
 | `GET/PUT /prefs` | `{prefs: {store, pantry, leaveOut, shoppingPrefs, modality, minRating, maxMinutes, servings, easy, easyMaxIngredients, easyMaxSteps, dailyIdeas}}` | shared household settings |
 | `GET /usuals` | | `{usuals: {item name: {upc, description, brand, size, image, at}}}` |
 | `PUT /usuals` | `{key, product}` (`product: null` forgets it) | sets one item's usual product (keeps the latest 300) |
