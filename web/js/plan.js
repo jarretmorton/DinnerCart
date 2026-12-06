@@ -62,3 +62,15 @@ export function mealFrom({ title, cook, date }, library, prev = {}) {
     recipeId: saved ? saved.id : keep ? prev.recipeId : null,
   };
 }
+
+// Saved recipes for the Add form's list: most recently picked first, then
+// the ones never picked, newest saved first. Typing narrows it to names (or
+// sites) containing the text, except once it's exactly a saved recipe's
+// name: then the whole list stays, with that one chosen.
+export function recipesByRecentPick(library, query = '') {
+  const q = String(query || '').trim().toLowerCase();
+  const narrow = q && !findSaved(library, q);
+  return (library || [])
+    .filter((r) => !narrow || `${r.name || ''} ${r.site || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => (b.lastPickedAt || '').localeCompare(a.lastPickedAt || '') || (b.savedAt || '').localeCompare(a.savedAt || ''));
+}

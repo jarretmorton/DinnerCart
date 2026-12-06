@@ -266,10 +266,12 @@ The household's dinners, a week at a time (Monday to Sunday), shared by
 both phones. Step through weeks with the arrows; **Back to this week**
 returns to today's.
 
-- **Add** on any day opens two fields. **Meal**: start typing and your
-  saved recipes come up; choose one and the meal links to it (marked with
-  the book icon). Or write in anything: "Leftovers", "Dinner out". **Who's
-  cooking** suggests names used before.
+- **Add** on any day opens two fields. **Meal**: below it is a list of
+  your saved recipes to scroll through, the most recently picked first
+  (then the ones never picked, newest saved first). Typing narrows the list;
+  tap a recipe to choose it, and the meal links to it (marked with the book
+  icon). Or write in anything: "Leftovers", "Dinner out". **Who's cooking**
+  suggests names used before.
 - Tap a meal to edit it: rename it, change who's cooking or its day, or
   **Remove** it. A meal linked to a saved recipe also gets **Pick**, **Cook**
   and a link to the recipe.
