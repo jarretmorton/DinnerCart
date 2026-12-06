@@ -213,7 +213,11 @@ to an outline if you cancel or it fails.
 - **What sounds good?** Describe it in your own words. The box rotates ideas
   that Gemini writes fresh once a day (light model, using the season and your
   saved recipes; shared by both of you; a built-in list fills the gap). Tap
-  the label to use the idea showing.
+  the label to use the idea showing. Or paste a link to a recipe page and
+  press **Search**: that recipe joins the results at the top, like any
+  search hit, ready to **Pick**, **Save** or **Cook**. Results already there
+  stay. Your filters aren't applied to a recipe you chose, but its card
+  notes if one would have skipped it (say it has something you leave out).
 - **Prep time and for how many?** 15 min to 1 hour, or any; servings; and the **Easy** checkbox next to them.
 - **Easy** (a setting, so it's a checkbox like the Config one, not a button): low-effort dinners. At most
   10 ingredients (pantry staples don't count) and 8 steps, both adjustable in

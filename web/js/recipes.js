@@ -163,6 +163,30 @@ export async function findRecipes({ gemini, relay, criteria, liked, novel = fals
   return { queries, ranked, rejected, failed };
 }
 
+// A recipe link typed or pasted into "What sounds good?", on its own or in
+// shared text ("Try this one https://…"). The URL, or null for a normal search.
+export function recipeLinkIn(text) {
+  const m = String(text || '').match(/(?:https?:\/\/|www\.)[^\s<>"']+/i);
+  if (!m) return null;
+  let url = m[0].replace(/[.,;:!?)\]]+$/, '');
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  try {
+    const u = new URL(url);
+    return u.hostname.includes('.') ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// A pasted link as a search result: the relay reads the page like any search
+// hit. The usual filters are noted on the card, not applied, since you chose it.
+export async function recipeFromLink({ relay, url, criteria = {} }) {
+  const r = await relay.recipe(url);
+  if (!r.recipe) throw new Error(`No recipe found on that page${r.reason ? ` (${r.reason})` : ''}.`);
+  const [skip] = filterRecipes([r.recipe], criteria).rejected;
+  return { recipe: r.recipe, score: 0, reason: skip ? `From your link. Heads up: ${skip.reason}.` : 'From your link.', link: true };
+}
+
 // Multiplier to bring a recipe to the wanted number of servings.
 export function scaleFor(recipe, servings) {
   if (!servings || !recipe.servings) return 1;

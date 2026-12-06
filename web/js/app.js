@@ -4,7 +4,7 @@ import { NoStepsError, createCookView } from './cook-view.js';
 import { DEFAULT_MODEL, LIGHT_MODEL, START_TIMEOUT_MS, createGemini, createModelSwitch, listModels, pickTestModels, summarizeTimings, waitText } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
-import { findRecipes, scaleFor } from './recipes.js';
+import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
 import { MAX_CANDIDATES, estimateTotal, heuristicPick, itemKey, resolveIngredients, setPackages } from './resolver.js';
 import * as storage from './storage.js';
 import { summarizeNeeds } from './units.js';
@@ -313,6 +313,9 @@ async function runSearch(event) {
     easyMaxIngredients: easyLimits().maxIngredients,
     easyMaxSteps: easyLimits().maxSteps,
   };
+  // A recipe link instead of words: read that page and add it to the results.
+  const link = recipeLinkIn(criteria.wants);
+  if (link) return addLinkResult(link, criteria, event.target);
   if (!recommend && !criteria.wants) {
     setStatus(status, 'Tell me what sounds good, or try Suggest or New.', 'error');
     return syncButtons();
@@ -331,6 +334,33 @@ async function runSearch(event) {
       const results = await findRecipes({ gemini: gemini(), relay: relay(), criteria, liked, novel: mode === 'new', onProgress: (t) => setStatus(status, t) });
       state.results = { ...results, mode, basedOn: liked?.length || 0, minRating: criteria.minRating, at: Date.now() };
       persist();
+      setStatus(status, '');
+      renderResults();
+    } finally {
+      searchingMode = null;
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  });
+}
+
+// A pasted recipe link joins the results like a search hit: first in the
+// list, alongside any results already there (or as the only one).
+async function addLinkResult(url, criteria, form) {
+  const status = $('#find-status');
+  const buttons = [$('#search-btn'), $('#suggest-btn'), $('#new-btn')];
+  await guarded(status, async () => {
+    buttons.forEach((b) => { b.disabled = true; });
+    searchingMode = state.results?.mode || 'find';
+    try {
+      setStatus(status, 'Reading recipe…');
+      const hit = await recipeFromLink({ relay: relay(), url, criteria });
+      const prev = state.results;
+      state.results = prev
+        ? { ...prev, ranked: [hit, ...prev.ranked.filter((x) => x.recipe.url !== hit.recipe.url)] }
+        : { queries: [], ranked: [hit], rejected: [], failed: [], mode: 'find', basedOn: 0, minRating: null, at: Date.now() };
+      if (!prev) state.criteria = criteria;
+      persist();
+      form.elements.wants.value = ''; // so the next Search is a normal one
       setStatus(status, '');
       renderResults();
     } finally {
@@ -367,7 +397,7 @@ function renderResults() {
       <h2>${r.ranked.length ? `${{ recommend: 'Suggested: ', new: 'New to you: ' }[r.mode] || ''}${plural(r.ranked.length, 'recipe')}` : 'No recipes matched'}</h2>
       <button class="small clear" data-action="clear-results">Clear results</button>
     </div>
-    <p class="muted small-text">${resultsBasis(r)}Searched: ${r.queries.map(h).join(' · ')}${r.minRating ? ` · rated ${h(r.minRating)}★ and up` : ''}</p>
+    <p class="muted small-text">${r.queries.length ? `${resultsBasis(r)}Searched: ${r.queries.map(h).join(' · ')}${r.minRating ? ` · rated ${h(r.minRating)}★ and up` : ''}` : 'From a link you pasted'}</p>
     <div class="grid">${r.ranked.map((x) => recipeCard(x.recipe, { reason: x.reason })).join('')}</div>
     ${rejected.length ? `<details class="card small-text"><summary>${rejected.length} filtered out</summary><ul>${rejected.map((x) =>
       `<li><a href="${h(x.recipe.url)}" target="_blank" rel="noopener">${h(x.recipe.name)}</a> — ${h(x.reason)}</li>`).join('')}</ul></details>` : ''}
