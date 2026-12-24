@@ -12,6 +12,7 @@ import { escapeHtml as h, money } from './util.js';
 import { IDEAS, generateIdeas, rotatePlaceholder, todayKey } from './suggestions.js';
 import { hydrateIcons, icon } from './icons.js';
 import { groupByRecency } from './library.js';
+import { readItemLink } from './links.js';
 import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekLabel, weekStart } from './plan.js';
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
@@ -173,6 +174,30 @@ const listSent = () => Boolean(state.cart?.sentAt) && (state.cart.sentSignature 
 
 // ---------------------------------------------------------------- routing
 
+// Opened from a link to one thing (the Home screen widget's dinners): show it,
+// and leave the plain tab in the address, so a reload or the same link again
+// both work. Returns whether there was one.
+let focusRecipe = null; // the saved recipe shown on its own on Save
+let focusDay = null; // the day Plan scrolls to once it's drawn
+function openItemLink() {
+  const link = readItemLink(location.hash);
+  if (!link) {
+    if (location.hash !== '#recipes') focusRecipe = null;
+    return false;
+  }
+  focusRecipe = link.recipe || null;
+  if (link.recipe) $('#library-filter').value = '';
+  if (link.plan) {
+    planWeek = weekStart(link.plan);
+    planAdding = null;
+    planEditing = null;
+    focusDay = link.plan;
+  }
+  history.replaceState(null, '', `${location.pathname}${location.search}${!configured() ? '#settings' : link.recipe ? '#recipes' : '#plan'}`);
+  window.scrollTo(0, 0);
+  return true;
+}
+
 function route() {
   const hash = location.hash.slice(1) === 'library' ? 'recipes' : location.hash.slice(1); // old links
   const view = VIEWS.includes(hash) ? hash : configured() ? 'find' : 'settings';
@@ -214,7 +239,7 @@ function familyRating(recipe, libraryId) {
     </div>`;
 }
 
-function recipeCard(recipe, { reason, libraryId } = {}) {
+function recipeCard(recipe, { reason, libraryId, open } = {}) {
   const picked = isPicked(recipe.url);
   const saved = savedEntry(recipe.url);
   const meta = [
@@ -236,7 +261,7 @@ function recipeCard(recipe, { reason, libraryId } = {}) {
         <div class="meta">${meta}</div>
         ${reason ? `<div class="why">${h(reason)}</div>` : ''}
         ${libraryId ? familyRating(recipe, libraryId) : ''}
-        <details><summary>${plural((recipe.ingredients || []).length, 'ingredient')}</summary>
+        <details ${open ? 'open' : ''}><summary>${plural((recipe.ingredients || []).length, 'ingredient')}</summary>
           <ul>${(recipe.ingredients || []).map((i) => `<li>${h(i)}</li>`).join('')}</ul>
         </details>
         <div class="buttons">
@@ -626,6 +651,8 @@ async function loadPlan() {
     plan = plan || [];
   }
   renderPlan();
+  if (focusDay) $(`#plan .plan-day[data-date="${focusDay}"]`)?.scrollIntoView({ block: 'center' });
+  focusDay = null;
 }
 
 function planMealRow(m) {
@@ -879,11 +906,17 @@ async function loadLibrary(force = false) {
     setStatus(status, 'Set up the relay in Config to use your saved recipes.', 'error');
     return;
   }
-  if (library && !force) return renderLibrary();
+  // A linked recipe may have been saved on the other phone since this was loaded.
+  const missing = () => focusRecipe && !library.some((r) => r.id === focusRecipe);
+  if (library && !force && !missing()) return renderLibrary();
   try {
     setStatus(status, 'Loading recipes…');
     library = (await relay().library()).recipes;
     setStatus(status, '');
+    if (missing()) {
+      focusRecipe = null;
+      toast("That recipe isn't saved any more.", 'error');
+    }
   } catch (err) {
     setStatus(status, err.message, 'error');
     library = library || [];
@@ -902,11 +935,25 @@ function renderLibrary() {
   const note = (r) => (r.lastPickedAt
     ? `Picked ${shortDate(r.lastPickedAt)}${r.pickedCount > 1 ? ` · ${r.pickedCount}× so far` : ''}`
     : r.savedAt ? `Saved ${shortDate(r.savedAt)}` : '');
+  // Opened from a link: that recipe on its own, with its ingredients showing.
+  const only = focusRecipe && (library || []).find((r) => r.id === focusRecipe);
+  if (only) {
+    $('#library').innerHTML = `
+      <div class="section-title"><h2>Saved recipe</h2><button type="button" class="small link" data-action="library-all">Show all saved recipes</button></div>
+      <div class="grid">${recipeCard(only, { libraryId: only.id, reason: note(only), open: true })}</div>`;
+    return;
+  }
   $('#library').innerHTML = list.length
     ? groupByRecency(list).map((g) => `
         <div class="section-title"><h2>${g.title}</h2><span class="muted small-text">${g.recipes.length}</span></div>
         <div class="grid">${g.recipes.map((r) => recipeCard(r, { libraryId: r.id, reason: note(r) })).join('')}</div>`).join('')
     : `<p class="muted">${library?.length ? 'No matches.' : 'Nothing saved yet. Save recipes from search results or add one by link below. Recipes you send to Fred Meyer are saved here automatically.'}</p>`;
+}
+
+// From one linked recipe back to the whole list.
+function showAllSaved() {
+  focusRecipe = null;
+  renderLibrary();
 }
 
 async function saveRecipe(url) {
@@ -1015,6 +1062,7 @@ function renderSettings() {
   if (configured()) {
     refreshKrogerStatus();
     loadUsuals();
+    refreshWidgetLink();
   }
 }
 
@@ -1031,6 +1079,37 @@ async function refreshKrogerStatus() {
     el.textContent = `Couldn't check: ${err.message}`;
   }
 }
+
+// The Home screen widget's private link (shared by the household).
+let widgetKey = null;
+function showWidgetLink(key) {
+  widgetKey = key;
+  $('#widget-status').textContent = key ? 'The link is on.' : 'The link is off. Copying it turns it on.';
+  $('#widget-off').hidden = !key;
+}
+async function refreshWidgetLink() {
+  try {
+    showWidgetLink((await relay().widgetLink()).key);
+  } catch (err) {
+    $('#widget-status').textContent = `Couldn't check: ${err.message}`;
+  }
+}
+$('#widget-copy').addEventListener('click', () => guarded(null, async () => {
+  if (!widgetKey) showWidgetLink((await relay().widgetLinkOn()).key);
+  const link = `${relayUrl().replace(/\/+$/, '')}/widget?key=${widgetKey}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Widget link copied');
+  } catch {
+    prompt('Copy the widget link:', link); // the browser refused the clipboard
+  }
+}).then(() => $('#widget-copy').classList.remove('on')));
+$('#widget-off').addEventListener('click', () => guarded(null, async () => {
+  await painted();
+  if (!confirm('Turn off the widget link? Every widget that uses it stops updating.')) return;
+  showWidgetLink((await relay().widgetLinkOff()).key);
+  toast('Widget link is off');
+}).then(() => $('#widget-off').classList.remove('on')));
 
 async function connectKroger(hash = '#settings') {
   const returnTo = `${location.origin}${location.pathname}${hash}`;
@@ -1241,6 +1320,7 @@ document.addEventListener('click', async (e) => {
         library = library.filter((r) => r.id !== id);
         renderLibrary();
       });
+    case 'library-all': return showAllSaved();
     case 'plan-week':
       planWeek = Number(btn.dataset.delta) ? addDays(planWeek, Number(btn.dataset.delta)) : weekStart(isoDate(new Date()));
       planAdding = null;
@@ -1352,7 +1432,9 @@ document.addEventListener('change', (e) => {
 });
 
 $('#criteria').addEventListener('submit', runSearch);
-$('#library-filter').addEventListener('input', renderLibrary);
+$('#library-filter').addEventListener('input', showAllSaved);
+// Tapping Save while a linked recipe is open shows the whole list.
+$('[data-nav=recipes]').addEventListener('click', () => { if (focusRecipe) showAllSaved(); });
 // Add is solid while it reads the page; Find stores stays solid once it has found stores.
 $('#add-url-btn').addEventListener('click', () => addByUrl().finally(() => $('#add-url-btn').classList.remove('on')));
 $('#zip-btn').addEventListener('click', async () => {
@@ -1484,7 +1566,7 @@ function applySetupLink(hash = location.hash) {
 // is somewhere to visit, not to come back to (an iPhone home-screen app can
 // reopen as a reload). The Fred Meyer login coming back, a setup link and
 // the boot check's retry keep their tab; until the app is set up it opens
-// on Config.
+// on Config. A link to one recipe or day (openItemLink) comes before all this.
 function startOnSearch() {
   const nav = performance.getEntriesByType?.('navigation')[0]?.type;
   const params = new URLSearchParams(location.search);
@@ -1568,10 +1650,10 @@ document.querySelectorAll('[data-suggest]').forEach((label) => label.addEventLis
   input.value = ideas.current();
   input.focus();
 }));
-startOnSearch();
+if (!openItemLink()) startOnSearch();
 applySetupLink();
 handleOAuthReturn();
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { openItemLink(); route(); });
 route();
 window.dcStarted = true; // the boot check in index.html stands down
 // Drop the ?r= the boot check adds when it reloads.

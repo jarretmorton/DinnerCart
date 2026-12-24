@@ -2,13 +2,13 @@
 //
 // Exists because browsers can't call Brave, recipe sites or (probably)
 // Kroger directly (CORS), and the Kroger client secret can't live in the
-// browser. Every route except the OAuth callback requires the relay
-// password in the X-Relay-Password header.
+// browser. Every route requires the relay password in the X-Relay-Password
+// header, except the OAuth callback and the widget's read-only view of the plan.
 import { corsHeaders, requirePassword } from './auth.js';
 import { HttpError, errorResponse, json, readJson } from './http.js';
 import * as kroger from './kroger.js';
 import { fetchRecipe, searchMany } from './search.js';
-import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, planDelete, planList, planSave, prefsGet, prefsUpdate, usualSet, usualsGet } from './store.js';
+import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, planDelete, planList, planSave, prefsGet, prefsUpdate, usualSet, usualsGet, widgetLinkCreate, widgetLinkDelete, widgetLinkGet, widgetPlan } from './store.js';
 
 const routes = {
   'GET /health': async (_req, env) => ({
@@ -106,6 +106,11 @@ const routes = {
     return { prefs: await prefsUpdate(env, body.prefs) };
   },
 
+  // The Home screen widget's private link: see it, turn it on, turn it off.
+  'GET /widget-link': async (_req, env) => widgetLinkGet(env),
+  'POST /widget-link': async (_req, env) => widgetLinkCreate(env),
+  'DELETE /widget-link': async (_req, env) => widgetLinkDelete(env),
+
   'GET /usuals': async (_req, env) => ({ usuals: await usualsGet(env) }),
 
   'PUT /usuals': async (req, env) => {
@@ -124,6 +129,16 @@ export async function handle(request, env) {
   if (request.method === 'GET' && url.pathname === '/kroger/oauth/callback') {
     try {
       return await kroger.finishOAuth(env, request.url);
+    } catch (err) {
+      return errorResponse(err);
+    }
+  }
+
+  // The Home screen widget, with its own read-only key. The key is in the query
+  // string because the Relay log workflow prints paths but never queries.
+  if (request.method === 'GET' && url.pathname === '/widget') {
+    try {
+      return json(await widgetPlan(env, url.searchParams.get('key')), 200, { 'cache-control': 'no-store' });
     } catch (err) {
       return errorResponse(err);
     }

@@ -415,3 +415,45 @@ test('meal plan: add, move, edit, delete, validate, prune old weeks', async () =
   await put({ date: '2099-01-07', title: 'Pizza' });
   assert.equal((await meals()).some((m) => m.id === 'old'), false);
 });
+
+test('widget link: off until turned on, reads only the dinners around today, off again', async () => {
+  const env = makeEnv();
+  const widget = (key, opts = {}) => handle(req('GET', `/widget${key == null ? '' : `?key=${key}`}`, { password: null, origin: null, ...opts }), env);
+  const link = async (method) => (await (await handle(req(method, '/widget-link'), env)).json()).key;
+  const day = (n) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
+
+  // Off: no key opens it, and only the household can turn it on.
+  assert.equal(await link('GET'), null);
+  for (const key of [null, '', 'null', 'undefined', 'hunter2']) assert.equal((await widget(key)).status, 401, String(key));
+  for (const method of ['GET', 'POST', 'DELETE']) assert.equal((await handle(req(method, '/widget-link', { password: null }), env)).status, 401);
+
+  const saved = await (await handle(req('POST', '/library', { body: { recipe: { url: 'https://x.example/orzo', name: 'Orzo', ingredients: ['1 lb orzo'], totalMinutes: 35, notes: 'private' } } }), env)).json();
+  const put = (meal) => handle(req('PUT', '/plan', { body: { meal } }), env);
+  await put({ id: 'a', date: day(0), title: 'Orzo', cook: 'Sam', recipeUrl: 'https://x.example/orzo', recipeId: saved.recipe.id, pos: 1 });
+  await put({ id: 'b', date: day(1), title: 'Leftovers', pos: 1 });
+  await put({ id: 'c', date: day(2), title: 'Gone', recipeUrl: 'https://x.example/gone', recipeId: 'gone', pos: 1 });
+  await put({ id: 'd', date: day(40), title: 'Far off', pos: 1 });
+  await put({ id: 'e', date: day(-30), title: 'Long ago', pos: 1 });
+
+  const key = await link('POST');
+  assert.match(key, /^[0-9a-f]{48}$/);
+  assert.equal(await link('POST'), key, 'turning it on again keeps the link');
+  assert.equal(await link('GET'), key);
+  const res = await widget(key);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await res.json(), { meals: [
+    { id: 'a', date: day(0), title: 'Orzo', cook: 'Sam', recipeId: saved.recipe.id, minutes: 35 },
+    { id: 'b', date: day(1), title: 'Leftovers', cook: null, recipeId: null, minutes: null },
+    { id: 'c', date: day(2), title: 'Gone', cook: null, recipeId: null, minutes: null },
+  ] });
+
+  // The key opens nothing else, and isn't the password.
+  assert.equal((await handle(req('GET', '/plan', { password: key }), env)).status, 401);
+  assert.equal((await handle(req('GET', `/library?key=${key}`, { password: null }), env)).status, 401);
+  assert.equal((await handle(req('DELETE', `/widget?key=${key}`, { password: null }), env)).status, 404);
+
+  assert.equal(await link('DELETE'), null);
+  assert.equal((await widget(key)).status, 401);
+  assert.notEqual(await link('POST'), key, 'a new link after turning it off');
+});

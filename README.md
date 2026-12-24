@@ -65,6 +65,7 @@ single-use `state` value.
 | `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
 | `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
 | `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older). |
+| `web/js/links.js` | Links that open one saved recipe (`#recipe=<id>`) or one day on the plan (`#plan=YYYY-MM-DD`). |
 | `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
 | `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
 | `web/js/setup-link.js` | The "Share setup link" that sets up another phone in one tap. |
@@ -284,6 +285,18 @@ returns to today's.
 
 The plan keeps 26 weeks of history.
 
+### Home screen widget
+
+Config → **Home screen widget** → **Copy widget link** gives a private,
+read-only address for a widget that shows the week's dinners: names, days,
+who's cooking and minutes, and nothing else. It never carries the relay
+password and can't change anything. **Turn off** makes it stop working;
+copying it again makes a new one.
+
+A widget (or any link) can open one thing in the app: `#recipe=<id>` shows
+that saved recipe on its own on Save, and `#plan=2026-12-28` opens Plan at
+that day.
+
 ### Cook
 
 - Gemini rewrites the recipe page's own steps into one action per step, plus
@@ -393,7 +406,8 @@ To lock a case to the exact product, add `"upcs": ["0001111041700"]` to its
 
 ## Relay API
 
-All routes need `X-Relay-Password`, except the OAuth callback.
+All routes need `X-Relay-Password`, except the OAuth callback and `GET /widget`,
+which takes the widget link's own key.
 
 | Route | Body / query | Returns |
 |---|---|---|
@@ -413,6 +427,8 @@ All routes need `X-Relay-Password`, except the OAuth callback.
 | `GET /plan` | | `{meals: [{id, date, title, cook, recipeUrl, recipeId, pos, updatedAt}]}`, the meal plan |
 | `PUT /plan` | `{meal}` | adds or changes one meal (moving it is a new `date`); returns `{meal, meals}`. Keeps 26 weeks back |
 | `DELETE /plan` | `?id=` | removes one meal; returns `{meals}` |
+| `GET /widget` | `?key=` | the widget's read-only view: `{meals: [{id, date, title, cook, recipeId, minutes}]}`, from 8 days ago to 15 days ahead (`recipeId` only while the recipe is saved) |
+| `GET/POST/DELETE /widget-link` | | `{key}`: see the widget link's key, turn the link on, or turn it off (`null`) |
 | `GET/PUT /prefs` | `{prefs: {store, pantry, leaveOut, shoppingPrefs, modality, minRating, maxMinutes, servings, easy, easyMaxIngredients, easyMaxSteps, dailyIdeas}}` | shared household settings |
 | `GET /usuals` | | `{usuals: {item name: {upc, description, brand, size, image, at}}}` |
 | `PUT /usuals` | `{key, product}` (`product: null` forgets it) | sets one item's usual product (keeps the latest 300) |

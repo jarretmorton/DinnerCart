@@ -4,7 +4,7 @@ export const PASSWORD_HEADER = 'x-relay-password';
 
 // Compare SHA-256 digests so the comparison time doesn't depend on where the
 // strings first differ.
-async function safeEqual(a, b) {
+export async function safeEqual(a, b) {
   const [ha, hb] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
   let diff = 0;
   for (let i = 0; i < ha.length; i++) diff |= ha.charCodeAt(i) ^ hb.charCodeAt(i);
