@@ -294,13 +294,6 @@ goes online. A changed plan goes over on the next tap on Plan, which is also
 when the other phone's changes come in. It's a setting of this phone only.
 `web/js/widget-send.js` has the details, including why a send can be dropped.
 
-**For a widget that reads the plan online:** Config → **Widget link** →
-**Copy widget link** gives a private,
-read-only address for a widget that shows the week's dinners: names, days,
-who's cooking and minutes, and nothing else. It never carries the relay
-password and can't change anything. **Turn off** makes it stop working;
-copying it again makes a new one.
-
 A widget (or any link) can open one thing in the app: `#recipe=<id>` shows
 that saved recipe on its own on Save, and `#plan=2026-12-28` opens Plan at
 that day.
@@ -414,8 +407,7 @@ To lock a case to the exact product, add `"upcs": ["0001111041700"]` to its
 
 ## Relay API
 
-All routes need `X-Relay-Password`, except the OAuth callback and `GET /widget`,
-which takes the widget link's own key.
+All routes need `X-Relay-Password`, except the OAuth callback.
 
 | Route | Body / query | Returns |
 |---|---|---|
@@ -435,8 +427,6 @@ which takes the widget link's own key.
 | `GET /plan` | | `{meals: [{id, date, title, cook, recipeUrl, recipeId, pos, updatedAt}]}`, the meal plan |
 | `PUT /plan` | `{meal}` | adds or changes one meal (moving it is a new `date`); returns `{meal, meals}`. Keeps 26 weeks back |
 | `DELETE /plan` | `?id=` | removes one meal; returns `{meals}` |
-| `GET /widget` | `?key=` | the widget's read-only view: `{meals: [{id, date, title, cook, recipeId, minutes}]}`, from 8 days ago to 15 days ahead (`recipeId` only while the recipe is saved) |
-| `GET/POST/DELETE /widget-link` | | `{key}`: see the widget link's key, turn the link on, or turn it off (`null`) |
 | `GET/PUT /prefs` | `{prefs: {store, pantry, leaveOut, shoppingPrefs, modality, minRating, maxMinutes, servings, easy, easyMaxIngredients, easyMaxSteps, dailyIdeas}}` | shared household settings |
 | `GET /usuals` | | `{usuals: {item name: {upc, description, brand, size, image, at}}}` |
 | `PUT /usuals` | `{key, product}` (`product: null` forgets it) | sets one item's usual product (keeps the latest 300) |
