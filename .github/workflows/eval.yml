@@ -5,10 +5,9 @@ name: Resolver eval
 # twice per change). Skips quietly until GEMINI_API_KEY, RELAY_PASSWORD and
 # the RELAY_URL variable are set.
 #
-# Automatic runs use the light model: each run takes about 7 Gemini
-# requests, and the free tier's daily limit is counted per model, so this
-# leaves the strong model's small allowance to the app. To score the strong
-# model, run it by hand (Actions → Resolver eval → Run workflow).
+# Automatic runs use Flash-Lite, the app's default model: each run takes
+# about 7 Gemini requests. To score another model, run it by hand (Actions →
+# Resolver eval → Run workflow).
 on:
   push:
     branches: [main]

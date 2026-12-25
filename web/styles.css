@@ -129,7 +129,7 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .device-settings summary { cursor: pointer; }
 .device-settings summary h2 { display: inline; }
 .device-settings summary .small-text { display: block; margin: 2px 0 0 1.15em; }
-.device-settings[open] summary { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--rule); }
+.device-settings[open] > summary { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--rule); }
 .form .wide { grid-column: 1 / -1; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--muted); }
 input, select, textarea, button { font: inherit; color: var(--text); }
@@ -379,6 +379,15 @@ body:not(.cook-open) .timers { bottom: 72px; }
 
 .diagnostics { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
 .diagnostics li { padding: 3px 0; }
+.diagnostics details { margin: 2px 0 0 1.6em; color: var(--muted); }
+.diagnostics summary { cursor: pointer; padding: 11px 0; }
+.diagnostics code { white-space: pre-wrap; word-break: break-word; font-size: 0.8rem; }
+/* Gemini: its own heading within This device, the model picker folded under Advanced. */
+.gemini-head { margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--rule); }
+.advanced summary { cursor: pointer; color: var(--basil); font-weight: 600; padding: 11px 0; }
+.advanced[open] { display: grid; gap: 12px; }
+.advanced .hint { margin: 0; }
+.advanced .hint:empty { display: none; }
 .stores label { flex-direction: row; align-items: center; gap: 8px; color: var(--text); padding: 6px 0; }
 .stores input { width: auto; }
 

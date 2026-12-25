@@ -1,33 +1,130 @@
-// Minimal Gemini client (Google AI Studio key), called straight from the
-// browser. Works in Node too, for the eval script.
+// gemini.js — the Gemini client shared by DinnerCart, Rock ID and Addonaut.
+//
+// One file, copied unchanged into each repo (DinnerCart web/js/gemini.js,
+// Rock ID js/gemini.js, Addonaut gemini.js). Change it in one, then copy it
+// to the other two and bump SHARED_VERSION, or they drift apart.
+//
+// What it settles for all three apps:
+// - One key. The apps share one origin (jarretmorton.github.io), so they share
+//   localStorage. The key is kept once, under `gemini.apiKey`: pasted into any
+//   of them, it works in all three in that browser. A Home Screen app on an
+//   iPhone or iPad may keep its own storage, and then needs its own paste.
+// - Flash-Lite by default, through Google's `gemini-flash-lite-latest` alias,
+//   which Google keeps pointed at its current stable Flash-Lite. It has the
+//   free tier's highest limits. Another model can be picked by hand (Settings,
+//   Advanced); nothing switches models by itself.
+// - Errors say what to do, and keep Google's own words in `detail`.
+//
+// No DOM. The storage and clipboard helpers touch the browser only when
+// called, so the rest runs in Node too (DinnerCart's tests and eval).
 
-const API = 'https://generativelanguage.googleapis.com/v1beta/models';
-export const DEFAULT_MODEL = 'gemini-flash-latest';
-export const LIGHT_MODEL = 'gemini-flash-lite-latest';
+export const SHARED_VERSION = 1;
 
-export class GeminiError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.status = status;
-  }
+export const API = 'https://generativelanguage.googleapis.com/v1beta/models';
+export const DEFAULT_MODEL = 'gemini-flash-lite-latest';
+export const DEFAULT_MODEL_LABEL = 'Flash-Lite (free, recommended)';
+export const KEY_URL = 'https://aistudio.google.com/apikey';
+// The whole answer. Thinking models on the free tier have taken 20-30 s for a
+// one-line reply, so anything much shorter cuts off requests that would work.
+export const TIMEOUT_MS = 60_000;
+// A rate limit that lifts sooner than this is waited out and retried; a
+// longer one (the daily limit) is reported instead.
+const SHORT_WAIT_MS = 60_000;
+
+// What the Settings pages say, so the three apps say the same thing.
+export const TEXT = {
+  forgetConfirm: 'Forget the Gemini key in this browser? DinnerCart, Rock ID and Addonaut share it, so all three will need it pasted in again.',
+  alsoForget: 'Also forget the Gemini key (DinnerCart, Rock ID and Addonaut share it)',
+  keyShared: 'Stored only in this browser, and shared by DinnerCart, Rock ID and Addonaut, so you paste it once. It is sent only to Google.',
+  modelHint: 'Flash-Lite has the free tier\'s highest limits. Another model may answer better but runs out sooner, and some have no free allowance at all.',
+  testHint: 'Checks the key (free), then sends one short request to the model and times it.',
+  copyHint: 'A link that sets up this app on another device, key included. Anyone with it can use your key, so send it only to yourself.',
+};
+
+// ------------------------------------------------------------------ the key
+
+const KEY_NAME = 'gemini.apiKey';
+const storage = () => globalThis.localStorage;
+const get = (k) => { try { return storage()?.getItem(k) || ''; } catch { return ''; } };
+const set = (k, v) => { try { storage()?.setItem(k, v); } catch { /* private mode: not kept */ } };
+const remove = (k) => { try { storage()?.removeItem(k); } catch { /* nothing to do */ } };
+
+// Where each app kept its own key before it was shared. A key found there is
+// copied, not moved, so an app that hasn't been updated yet keeps working;
+// forgetKey() clears them all, so a forgotten key never comes back from one.
+const DC_SETTINGS = 'dinnercart.settings';
+const dcSettings = () => { try { return JSON.parse(get(DC_SETTINGS) || '{}') || {}; } catch { return {}; } };
+const OLD_KEYS = [
+  { read: () => get('rockid.apiKey'), clear: () => remove('rockid.apiKey') },
+  { read: () => get('af_key'), clear: () => remove('af_key') },
+  {
+    read: () => dcSettings().geminiKey || '',
+    clear: () => {
+      const s = dcSettings();
+      if (!('geminiKey' in s)) return;
+      delete s.geminiKey;
+      set(DC_SETTINGS, JSON.stringify(s));
+    },
+  },
+];
+// A Gemini key starts "AIza"; anything else there is left from something else
+// (Addonaut once offered Anthropic keys).
+const looksLikeKey = (k) => /^AIza[\w-]{20,}$/.test(k);
+
+export function loadKey() {
+  const key = get(KEY_NAME);
+  if (key) return key;
+  const old = OLD_KEYS.map((o) => o.read().trim()).find(looksLikeKey);
+  if (old) set(KEY_NAME, old);
+  return old || '';
+}
+export function saveKey(key) {
+  const k = String(key || '').trim();
+  if (k) set(KEY_NAME, k);
+  else forgetKey();
+}
+export function forgetKey() {
+  remove(KEY_NAME);
+  OLD_KEYS.forEach((o) => o.clear());
+}
+// "AIza…1234": enough to tell keys apart, never the whole key.
+export const maskKey = (key) => (key ? `${key.slice(0, 4)}…${key.slice(-4)}` : '');
+
+// ---------------------------------------------------------------- the model
+
+// Each app keeps its own choice: a model that suits Rock ID's photos may not
+// suit DinnerCart's lists. Nothing stored means the default.
+const OLD_MODEL_KEYS = {
+  dinnercart: ['dinnercart.strongPausedUntil', 'dinnercart.retiredModels'],
+  rockid: ['rockid.modelOverride'],
+  addonaut: ['af_model'],
+};
+const modelKey = (app) => `${app}.geminiModel`;
+export function loadModel(app) {
+  (OLD_MODEL_KEYS[app] || []).forEach(remove); // the old strong/light settings meant something else
+  return get(modelKey(app)) || DEFAULT_MODEL;
+}
+export function saveModel(app, id) {
+  if (!id || id === DEFAULT_MODEL) remove(modelKey(app));
+  else set(modelKey(app), id);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ------------------------------------------------------------------- errors
 
-// No request may take longer than TIMEOUT_MS in all. On the strong model
-// (when there's a light one to switch to), one that shows no sign of life
-// (no first piece of the answer) within START_TIMEOUT_MS is also given up on,
-// so the switch comes sooner; the light model, with nothing left to switch
-// to, gets the whole TIMEOUT_MS. The models tend to send their answer in one
-// go at the end, and on the free tier even a one-line reply has taken
-// 20-30 s, streamed or not; 5 and 15 s cut off requests that would have
-// worked. No thinking settings are sent: asking for thought summaries
-// brought none back.
-export const START_TIMEOUT_MS = 30_000;
-export const TIMEOUT_MS = 60_000;
-// A limit that lifts later than this is the free tier's daily limit, not
-// the per-minute one: no point waiting for it.
-const LONG_WAIT_MS = 120_000;
+export class GeminiError extends Error {
+  // kind: key | region | model | no-free | daily | limit | busy | network |
+  // timeout | length | blocked | empty | json | error. status: the HTTP status,
+  // or 'network' / 'timeout'. detail: what Google said, for a Details line.
+  constructor(message, { status = 0, kind = 'error', detail = '', resetAt = null, waitMs = 0 } = {}) {
+    super(message);
+    this.name = 'GeminiError';
+    this.status = status;
+    this.kind = kind;
+    this.detail = detail;
+    this.resetAt = resetAt;
+    this.waitMs = waitMs;
+  }
+}
 
 // "about 4 hours", "about 20 minutes".
 export function waitText(ms) {
@@ -37,300 +134,266 @@ export function waitText(ms) {
   return `about ${hrs} hour${hrs === 1 ? '' : 's'}`;
 }
 
-// How long Gemini says to wait before retrying: its RetryInfo detail
-// ("14389.4s"), else a Retry-After header (browsers usually can't read it).
+// How long Gemini says to wait: its RetryInfo detail ("14389.4s"), else a
+// Retry-After header (browsers usually can't read it).
 export function retryDelayMs(data, headers) {
   const info = (data?.error?.details || []).find((d) => /RetryInfo$/.test(d?.['@type'] || ''));
   const secs = parseFloat(info?.retryDelay) || Number(headers?.get?.('retry-after')) || 0;
   return Math.max(0, secs * 1000);
 }
 
-const isDailyLimit = (data, waitMs) => waitMs > LONG_WAIT_MS || /PerDay|per day|daily/i.test(JSON.stringify(data?.error || ''));
-
-// Strong/light model pair. Starts strong (or light while `initial` says so);
-// `downgrade()` is called when the strong model hits its limit, times out or
-// is overloaded. A plain downgrade lasts until reload; one with `until`
-// (the daily limit) is for the app to remember across reloads.
-export function createModelSwitch({ strong = DEFAULT_MODEL, light = LIGHT_MODEL, initial = 'strong', onChange = () => {} } = {}) {
-  let tier = initial === 'light' ? 'light' : 'strong';
-  const sw = {
-    get tier() { return tier; },
-    get model() { return tier === 'strong' ? strong : light; },
-    // reason: 'manual' (user toggled), 'limit', 'slow' or 'busy' (automatic).
-    set(next, reason = 'manual', until = null) {
-      if (next === tier || (next !== 'strong' && next !== 'light')) return;
-      tier = next;
-      onChange(tier, sw.model, reason, until);
-    },
-    downgrade({ reason = 'limit', until = null } = {}) { sw.set('light', reason, until); },
-  };
-  return sw;
+// Free daily limits reset at midnight Pacific.
+export function msUntilMidnightPacific(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(now).map((p) => [p.type, Number(p.value)]));
+  return (86_400 - (parts.hour * 3600 + parts.minute * 60 + parts.second)) * 1000;
 }
 
-// Joins streamed chunks into one generateContent-shaped answer. Thought
-// summaries (parts marked `thought`) only show it's working; they aren't
-// part of the answer.
-function mergeChunks(chunks) {
-  const error = chunks.find((c) => c?.error)?.error;
-  if (error) return { error };
-  const text = chunks.flatMap((c) => c?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
-  const finishReason = chunks.map((c) => c?.candidates?.[0]?.finishReason).filter(Boolean).at(-1);
-  const promptFeedback = chunks.find((c) => c?.promptFeedback)?.promptFeedback;
-  return { candidates: [{ content: { parts: [{ text }] }, finishReason }], promptFeedback };
+// One HTTP error, as something a person can act on.
+export function explainError(status, data, model, { headers, now = Date.now() } = {}) {
+  const message = data?.error?.message || '';
+  const detail = message ? `${status}${data.error.status ? ` ${data.error.status}` : ''}: ${message}` : `HTTP ${status}`;
+  const opts = (kind, extra) => ({ status, kind, detail, ...extra });
+  if (status === 429) {
+    const text = JSON.stringify(data?.error || '');
+    if (/limit: 0\b|"quotaValue":"0"/.test(text)) {
+      return new GeminiError(`${model} has no free allowance on this key. Pick the default model in Settings (Advanced), or add billing to the key.`, opts('no-free'));
+    }
+    const waitMs = retryDelayMs(data, headers);
+    if (waitMs > SHORT_WAIT_MS || /PerDay|per day|daily/i.test(text)) {
+      const resetMs = waitMs > SHORT_WAIT_MS ? waitMs : msUntilMidnightPacific(new Date(now));
+      const other = model === DEFAULT_MODEL ? '' : ' The default model has its own, larger allowance (Settings, Advanced).';
+      return new GeminiError(`Gemini's free daily limit for ${model} is used up. It resets in ${waitText(resetMs)}.${other}`, opts('daily', { resetAt: now + resetMs }));
+    }
+    return new GeminiError('Gemini is getting too many requests from this key. Wait a minute and try again.', opts('limit', { waitMs }));
+  }
+  if (/location is not supported/i.test(message)) {
+    return new GeminiError("Gemini's free tier isn't available in this country or region.", opts('region'));
+  }
+  if (status === 401 || status === 403 || /api key|API_KEY/i.test(message)) {
+    return new GeminiError("Gemini didn't accept this API key. Check it in Settings.", opts('key'));
+  }
+  if (status === 404) {
+    return new GeminiError(`Gemini doesn't offer ${model} to this key. Pick another model in Settings (Advanced).`, opts('model'));
+  }
+  if (status >= 500) {
+    return new GeminiError(`Gemini is having trouble right now (error ${status}). Try again in a minute.`, opts('busy'));
+  }
+  return new GeminiError(`Gemini couldn't answer that request (error ${status}).`, opts('error'));
 }
 
-const secs = (ms) => Math.round(ms / 1000);
+// ------------------------------------------------------------------ replies
 
-// `model` is a model id, or a switch from createModelSwitch() to fall back
-// to the light model when the strong one is rate limited, slow or busy.
-// onTiming({model, firstMs, totalMs, outcome, at}) is called after every
-// request, for "Check setup" to show how fast Gemini really is.
-export function createGemini({ apiKey, model = DEFAULT_MODEL, fetchImpl = globalThis.fetch.bind(globalThis), maxRetries = 4, onTiming = () => {} } = {}) {
-  if (!apiKey) throw new GeminiError('Add your Gemini API key in Settings.', 0);
-  const modelSwitch = typeof model === 'object' && model ? model : null;
-  const currentModel = () => (modelSwitch ? modelSwitch.model : model || DEFAULT_MODEL);
-  const onStrong = () => modelSwitch?.tier === 'strong';
+// The JSON in a reply, allowing for a ```json fence or stray prose around it.
+export function parseJson(text) {
+  let s = String(text || '').trim();
+  const fence = s.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fence) s = fence[1].trim();
+  if (s[0] !== '{' && s[0] !== '[') {
+    const a = s.indexOf('{');
+    const b = s.lastIndexOf('}');
+    if (a !== -1 && b > a) s = s.slice(a, b + 1);
+  }
+  return JSON.parse(s);
+}
 
-  // One streamed request. The answer comes in pieces as Gemini writes it
-  // (long answers in several, short ones often in one), so a request that's working
-  // can be told from one that's stuck: no first piece within startTimeoutMs
-  // (when set), or no finished answer within timeoutMs, aborts it with a
-  // GeminiError (status 'timeout'). onStage('thinking' | 'writing') reports
-  // what the pieces show.
-  async function send(body, { timeoutMs, startTimeoutMs, onStage, stream = false }) {
-    const modelId = currentModel();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const backoff = (attempt) => 2000 * 2 ** attempt;
+
+// apiKey: from loadKey(). model: from loadModel(), or any model id.
+// onTiming({model, totalMs, outcome, at}) is called after every request.
+export function createGemini({ apiKey, model = DEFAULT_MODEL, fetchImpl, maxRetries = 3, timeoutMs = TIMEOUT_MS, onTiming = () => {} } = {}) {
+  if (!apiKey) throw new GeminiError('Add your Gemini API key in Settings.', { kind: 'key' });
+  const modelId = model || DEFAULT_MODEL;
+  const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a));
+
+  // One request, given up on after timeoutMs.
+  async function send(body) {
     const ctrl = new AbortController();
     const started = Date.now();
-    let firstMs = null;
-    let stage = null;
-    let fail;
-    const timedOut = new Promise((_, reject) => { fail = reject; });
-    const stop = (message, kind) => {
-      ctrl.abort();
-      fail(Object.assign(new GeminiError(message, 'timeout'), { kind }));
-    };
-    const timers = [setTimeout(() => stop(`Gemini didn't finish within ${secs(timeoutMs)} seconds. Try again in a moment.`, 'too-slow'), timeoutMs)];
-    if (startTimeoutMs) {
-      timers.push(setTimeout(() => {
-        if (firstMs == null) stop(`Gemini didn't start answering within ${secs(startTimeoutMs)} seconds. Try again in a moment.`, 'no-start');
-      }, startTimeoutMs));
-    }
-    const alive = (next) => {
-      if (firstMs == null) firstMs = Date.now() - started;
-      if (next !== stage) {
-        stage = next;
-        onStage?.(next);
-      }
-    };
-
-    const go = async () => {
-      let res;
-      try {
-        const method = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
-        res = await fetchImpl(`${API}/${encodeURIComponent(modelId)}:${method}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify(body),
-          signal: ctrl.signal,
-        });
-      } catch (err) {
-        if (ctrl.signal.aborted) throw err;
-        throw new GeminiError(`Couldn't reach Gemini (${err.message}). Check the connection and try again.`, 'network');
-      }
-      // Errors (limits, bad key) come back whole, straight away.
-      if (!res.ok) return { res, data: await res.json().catch(() => ({})) };
-      if (!/event-stream/i.test(res.headers.get('content-type') || '') || !res.body?.getReader) {
-        // Not streamed after all: one answer, or a JSON list of chunks.
-        const raw = await res.json().catch(() => ({}));
-        alive('writing');
-        return { res, data: mergeChunks(Array.isArray(raw) ? raw : [raw]) };
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      const chunks = [];
-      let buf = '';
-      const take = (event) => {
-        const payload = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
-        if (!payload) return;
-        let chunk;
-        try { chunk = JSON.parse(payload); } catch { return; }
-        chunks.push(chunk);
-        const parts = chunk.candidates?.[0]?.content?.parts || [];
-        alive(parts.some((p) => !p.thought && p.text) ? 'writing' : (stage || 'thinking'));
-      };
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true }).replace(/\r/g, '');
-        for (let i; (i = buf.indexOf('\n\n')) >= 0;) {
-          take(buf.slice(0, i));
-          buf = buf.slice(i + 2);
-        }
-      }
-      take(buf);
-      return { res, data: mergeChunks(chunks) };
-    };
-
-    const timing = (outcome) => onTiming({ model: modelId, firstMs, totalMs: Date.now() - started, outcome, at: Date.now() });
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const timing = (outcome) => onTiming({ model: modelId, totalMs: Date.now() - started, outcome, at: Date.now() });
     try {
-      const out = await Promise.race([go(), timedOut]);
-      const status = out.data?.error?.code || out.res.status;
+      const res = await doFetch(`${API}/${encodeURIComponent(modelId)}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, // never ?key= in the URL
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      const status = data?.error?.code || res.status;
       timing(status === 429 ? 'limit' : status >= 400 ? 'error' : 'ok');
-      return out;
+      return { res, data, status };
     } catch (err) {
-      timing(err.kind || 'error');
-      throw err;
+      if (ctrl.signal.aborted) {
+        timing('timeout');
+        throw new GeminiError(`Gemini didn't answer within ${Math.round(timeoutMs / 1000)} seconds. Try again in a moment.`, { status: 'timeout', kind: 'timeout' });
+      }
+      timing('network');
+      throw new GeminiError("Couldn't reach Gemini. Check the connection and try again.", { status: 'network', kind: 'network', detail: String(err?.message || err) });
     } finally {
-      timers.forEach(clearTimeout);
+      clearTimeout(timer);
     }
   }
 
-  // Ask for JSON matching `schema` (OpenAPI-style subset Gemini accepts).
-  // startTimeoutMs: its first piece; timeoutMs: the whole answer (see the
-  // constants above). On the strong model, either one running out switches
-  // to the light model and asks again.
-  // Regular (one-piece) requests by default: on the phone the streamed
-  // request took about 10 s longer (2.9 s vs 12.9 s for a one-line test),
-  // and the answer came in one piece anyway. stream: true is kept for the
-  // speed test.
-  async function json(prompt, schema, { system, temperature = 0.2, timeoutMs = TIMEOUT_MS, startTimeoutMs = START_TIMEOUT_MS, onStage, stream = false } = {}) {
-    const body = {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: schema },
-    };
+  // Ask for JSON. input: a prompt string, or generateContent parts (text and
+  // inline_data, for a photo). schema: an OpenAPI-style responseSchema, or
+  // null for any JSON. maxOutputTokens covers thinking as well as the answer
+  // on Gemini 3, so it is set high; it costs nothing when unused.
+  async function json(input, schema = null, { system, temperature = 0.2, maxOutputTokens = 8192 } = {}) {
+    const parts = typeof input === 'string' ? [{ text: input }] : input;
+    const generationConfig = { temperature, maxOutputTokens, responseMimeType: 'application/json' };
+    if (schema) generationConfig.responseSchema = schema;
+    const body = { contents: [{ role: 'user', parts }], generationConfig };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
+
     for (let attempt = 0; ; attempt++) {
-      let res;
-      let data;
-      try {
-        // The start gate only where there's a lighter model to switch to.
-        ({ res, data } = await send(body, { timeoutMs, startTimeoutMs: onStrong() ? startTimeoutMs : null, onStage, stream }));
-      } catch (err) {
-        // Strong model stuck or slow: try the light one now.
-        if (err.status === 'timeout' && onStrong()) {
-          modelSwitch.downgrade({ reason: 'slow' });
-          attempt--;
-          continue;
-        }
+      const { res, data, status } = await send(body);
+      if (status >= 400 || data?.error) {
+        const err = explainError(status, data, modelId, { headers: res.headers });
+        if (attempt < maxRetries && err.kind === 'busy') { await sleep(backoff(attempt)); continue; }
+        if (attempt < maxRetries && err.kind === 'limit') { await sleep(Math.max(err.waitMs, backoff(attempt))); continue; }
         throw err;
       }
-      // An error can also arrive inside the stream.
-      const status = data?.error?.code || res.status;
-      if (status === 429) {
-        const waitMs = retryDelayMs(data, res.headers);
-        const daily = isDailyLimit(data, waitMs);
-        if (onStrong()) {
-          // Strong model's limit hit: switch to the light model and retry now.
-          modelSwitch.downgrade({ reason: 'limit', until: daily ? Date.now() + (waitMs || 86_400_000) : null });
-          attempt--;
-          continue;
-        }
-        if (!daily && attempt < maxRetries) {
-          // The per-minute limit: wait it out.
-          await sleep(Math.max(waitMs, 2000 * 2 ** attempt));
-          continue;
-        }
-        throw new GeminiError(daily
-          ? `Gemini's free daily limit is used up${modelSwitch ? ' on both models' : ''}. It resets in ${waitText(waitMs || 86_400_000)}. Adding billing to the Gemini key raises the limit.`
-          : 'Gemini is getting too many requests right now. Wait a minute and try again.', 429);
-      }
-      if (status >= 500) {
-        // Overloaded: one more try on the strong model, then the light one.
-        if (onStrong() && attempt >= 1) {
-          modelSwitch.downgrade({ reason: 'busy' });
-          attempt--;
-          continue;
-        }
-        if (attempt < maxRetries) {
-          await sleep(2000 * 2 ** attempt);
-          continue;
-        }
-        throw new GeminiError(`Gemini is having trouble right now (error ${status}). Try again in a minute.`, status);
-      }
-      if (status >= 400) {
-        const message = data?.error?.message || res.statusText;
-        if (/api key/i.test(message) || status === 401 || status === 403) {
-          throw new GeminiError("Gemini doesn't accept this API key. Check it in Settings.", status);
-        }
-        throw new GeminiError(`Gemini ${status}: ${message}`, status);
-      }
       const candidate = data.candidates?.[0];
-      const text = candidate?.content?.parts?.map((p) => p.text || '').join('') || '';
+      const text = (candidate?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+      // Named before the JSON check, or an answer cut short reads as nonsense.
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        throw new GeminiError('Gemini ran out of room before it finished answering. Try again.', { status, kind: 'length' });
+      }
+      const blocked = data.promptFeedback?.blockReason || (/SAFETY|PROHIBITED|BLOCKLIST|RECITATION/.test(candidate?.finishReason || '') && candidate.finishReason);
+      if (blocked) throw new GeminiError(`Gemini wouldn't answer that (${blocked}).`, { status, kind: 'blocked', detail: JSON.stringify(data) });
       if (!text) {
         if (attempt < maxRetries) continue;
-        throw new GeminiError(`Gemini returned no text (${candidate?.finishReason || data.promptFeedback?.blockReason || 'unknown'}).`, 200);
+        throw new GeminiError('Gemini sent back an empty answer. Try again.', { status, kind: 'empty', detail: JSON.stringify(data) });
       }
       try {
-        return JSON.parse(text);
+        return parseJson(text);
       } catch {
         if (attempt < maxRetries) continue;
-        throw new GeminiError('Gemini returned invalid JSON.', 200);
+        throw new GeminiError("Gemini's answer wasn't readable. Try again.", { status, kind: 'json', detail: text });
       }
     }
   }
 
-  return { json, get model() { return currentModel(); } };
+  return { json, model: modelId };
 }
 
-// The models this key may ask for answers (names without "models/").
-// Listing them doesn't count against the daily limits.
-export async function listModels({ apiKey, fetchImpl = globalThis.fetch.bind(globalThis) }) {
-  const res = await fetchImpl(`${API}?pageSize=1000`, { headers: { 'x-goog-api-key': apiKey } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new GeminiError(`Gemini ${res.status}: ${data?.error?.message || res.statusText}`, res.status);
-  return (data.models || [])
+// ---------------------------------------------------- models and the Test
+
+const isAlias = (id) => /-latest$/.test(id);
+const isPreview = (id) => /preview|exp/.test(id);
+const versionOf = (id) => parseFloat(/^gemini-(\d+(?:\.\d+)?)/.exec(id)?.[1] || '0');
+
+// Every text model this key can ask, for the Advanced picker: Google's
+// "-latest" aliases first, then stable models newest first, then previews.
+// [{id, label}]. Listing models doesn't count against any limit.
+export async function listModels({ apiKey, fetchImpl } = {}) {
+  const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a));
+  const found = [];
+  let pageToken = '';
+  do {
+    let res;
+    try {
+      res = await doFetch(`${API}?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`, { headers: { 'x-goog-api-key': apiKey } });
+    } catch (err) {
+      throw new GeminiError("Couldn't reach Gemini. Check the connection and try again.", { status: 'network', kind: 'network', detail: String(err?.message || err) });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw explainError(res.status, data, 'the model list');
+    found.push(...(data.models || []));
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+  return found
     .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map((m) => String(m.name || '').replace(/^models\//, ''))
-    .filter(Boolean);
+    .map((m) => ({ id: String(m.name || '').replace(/^models\//, ''), label: m.displayName || '' }))
+    .filter((m) => /^gemini-/.test(m.id) && !/embedding|aqa|image|tts|audio|live/.test(m.id))
+    .sort((a, b) => isAlias(b.id) - isAlias(a.id)
+      || isPreview(a.id) - isPreview(b.id)
+      || versionOf(b.id) - versionOf(a.id)
+      || a.id.localeCompare(b.id));
 }
 
-// For "Check setup": other models worth timing against the light one.
-// Numbered Flash-Lite versions, newest first (then numbered Flash ones if
-// there are fewer than `count`), leaving out previews, the "-latest"
-// aliases and special-purpose ones (image, audio, TTS, live...).
-export function pickTestModels(names, count = 3) {
-  const version = (n) => (n.match(/^gemini-(\d+(?:\.\d+)*)-/)?.[1] || '0').split('.').map(Number);
-  const newer = (a, b) => {
-    const [x, y] = [version(a), version(b)];
-    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0);
-    return 0;
-  };
-  const plain = (re) => names.filter((n) => re.test(n)).sort(newer);
-  const lite = plain(/^gemini-\d+(?:\.\d+)*-flash-lite(?:-\d{3})?$/);
-  const flash = plain(/^gemini-\d+(?:\.\d+)*-flash(?:-\d{3})?$/);
-  return [...new Set([...lite, ...flash])].slice(0, count);
-}
-
-// For "Check setup": per model, how fast the recent requests on this device
-// started and finished, and how many ran out of time or hit a limit.
-export function summarizeTimings(records = []) {
-  const median = (xs) => {
-    const s = [...xs].sort((a, b) => a - b);
-    return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
-  };
-  const byModel = new Map();
-  for (const r of records) {
-    if (!byModel.has(r.model)) byModel.set(r.model, []);
-    byModel.get(r.model).push(r);
+// Settings' "Test": is the key accepted (free), and does the model answer
+// (one request)? Returns [{ok, text, detail?}], one line per step.
+export async function testGemini({ apiKey, model = DEFAULT_MODEL, fetchImpl } = {}) {
+  if (!apiKey) return [{ ok: false, text: 'No Gemini key saved yet.' }];
+  const lines = [];
+  try {
+    const models = await listModels({ apiKey, fetchImpl });
+    lines.push({ ok: true, text: `Key accepted: ${models.length} models available to it.` });
+    if (models.length && !models.some((m) => m.id === model) && !isAlias(model)) {
+      lines.push({ ok: false, text: `${model} isn't in this key's list of models.` });
+    }
+  } catch (err) {
+    lines.push({ ok: false, text: err.message, detail: err.detail });
+    return lines;
   }
-  return [...byModel].map(([model, rs]) => {
-    const firsts = rs.map((r) => r.firstMs).filter((x) => x != null);
-    const done = rs.filter((r) => r.outcome === 'ok').map((r) => r.totalMs);
-    return {
-      model,
-      count: rs.length,
-      firstTypical: median(firsts),
-      firstSlowest: firsts.length ? Math.max(...firsts) : null,
-      doneTypical: median(done),
-      doneSlowest: done.length ? Math.max(...done) : null,
-      noStart: rs.filter((r) => r.outcome === 'no-start').length,
-      tooSlow: rs.filter((r) => r.outcome === 'too-slow').length,
-      limit: rs.filter((r) => r.outcome === 'limit').length,
-    };
-  });
+  const started = Date.now();
+  try {
+    const r = await createGemini({ apiKey, model, fetchImpl, maxRetries: 0 })
+      .json('Reply with {"ok": true}.', { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } }, required: ['ok'] });
+    lines.push({ ok: r?.ok === true, text: `${model} answered in ${((Date.now() - started) / 1000).toFixed(1)} s.` });
+  } catch (err) {
+    lines.push({ ok: false, text: err.message, detail: err.detail });
+  }
+  return lines;
 }
 
-// Schema helpers to keep prompts readable.
+// ---------------------------------------------------------- setup links
+
+// "Copy setup link": the settings ride in the part of the link after "#",
+// which browsers never send to a server. Every app uses `#setup=` and a
+// base64url JSON object; `g` is the Gemini key and `m` the model, and
+// DinnerCart adds its relay fields.
+const SETUP = '#setup=';
+const toBase64Url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromBase64Url = (code) => new TextDecoder().decode(
+  Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+);
+
+// appUrl: the page's address without the "#" part. Empty fields are left out.
+export function makeSetupLink(appUrl, fields) {
+  const data = Object.fromEntries(Object.entries(fields).filter(([, v]) => typeof v === 'string' && v));
+  return `${appUrl}${SETUP}${toBase64Url(JSON.stringify(data))}`;
+}
+// The link's fields (strings only), or null if `hash` isn't a setup link.
+export function readSetupLink(hash) {
+  if (!String(hash || '').startsWith(SETUP)) return null;
+  try {
+    const data = JSON.parse(fromBase64Url(hash.slice(SETUP.length)));
+    if (!data || typeof data !== 'object') return null;
+    return Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string' && v));
+  } catch {
+    return null;
+  }
+}
+
+// Puts a link on the clipboard; where that's refused, offers the share sheet,
+// and failing both, shows it to copy by hand. Resolves 'copied', 'shared',
+// 'shown' or 'cancelled'.
+export async function copyLink(link, title = 'Setup link') {
+  try {
+    await navigator.clipboard.writeText(link);
+    return 'copied';
+  } catch { /* not allowed here: try the next way */ }
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url: link });
+      return 'shared';
+    } catch (err) {
+      if (err?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  globalThis.prompt?.('Copy this link:', link);
+  return 'shown';
+}
+
+// ----------------------------------------------------------- schema helpers
+
+// Keeps response schemas readable.
 export const S = {
   obj: (properties, required = Object.keys(properties)) => ({ type: 'OBJECT', properties, required }),
   arr: (items) => ({ type: 'ARRAY', items }),

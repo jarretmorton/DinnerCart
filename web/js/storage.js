@@ -29,7 +29,12 @@ function write(key, value) {
   }
 }
 
-export const loadSettings = () => ({ relayUrl: '', relayPassword: '', geminiKey: '', ...read(SETTINGS_KEY, {}) });
+// The Gemini key isn't here any more: gemini.js keeps it, shared with Rock ID
+// and Addonaut. An old copy here is left for gemini.js to find and move.
+export const loadSettings = () => {
+  const { geminiKey, ...rest } = read(SETTINGS_KEY, {});
+  return { relayUrl: '', relayPassword: '', ...rest };
+};
 export const saveSettings = (s) => write(SETTINGS_KEY, s);
 
 export const loadState = () => read(STATE_KEY, {});
@@ -48,22 +53,11 @@ export const loadPrefs = () => ({
 });
 export const savePrefs = (p) => write(PREFS_KEY, p);
 
-// While the strong model's free daily limit is used up: when it resets (ms).
-const STRONG_PAUSE_KEY = 'dinnercart.strongPausedUntil';
-export const loadStrongPausedUntil = () => Number(read(STRONG_PAUSE_KEY, 0)) || 0;
-export const saveStrongPausedUntil = (ms) => write(STRONG_PAUSE_KEY, ms);
-
 // The last 40 Gemini requests on this device, for "Check setup":
-// {model, firstMs, totalMs, outcome, at}.
+// {model, totalMs, outcome, at}.
 const TIMINGS_KEY = 'dinnercart.geminiTimings';
 export const loadGeminiTimings = () => read(TIMINGS_KEY, []);
 export const addGeminiTiming = (t) => write(TIMINGS_KEY, [...loadGeminiTimings(), t].slice(-40));
-
-// Models Gemini lists but won't answer from ("no longer available to new
-// users"), so "Test Gemini speed" skips them.
-const RETIRED_KEY = 'dinnercart.retiredModels';
-export const loadRetiredModels = () => read(RETIRED_KEY, []);
-export const addRetiredModel = (name) => write(RETIRED_KEY, [...new Set([...loadRetiredModels(), name])]);
 
 // The DroidWidgets widget on this phone: {on, at, sent, missed}.
 const WIDGET_SEND_KEY = 'dinnercart.widgetSend';
