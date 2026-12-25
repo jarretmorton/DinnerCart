@@ -383,10 +383,9 @@ body:not(.cook-open) .timers { bottom: 72px; }
 .stores input { width: auto; }
 
 /* Phones: brand centred with the gear in its corner, then four equal tabs
-   with the icon above the name. --top-hide (app.js) lets the brand row
-   scroll away while the tabs stay pinned. */
+   with the icon above the name. The whole banner stays pinned. */
 @media (max-width: 720px) {
-  .top { top: calc(-1 * var(--top-hide, 0px)); flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
+  .top { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
   .brand { align-self: center; margin-right: 0; max-width: calc(100% - 96px); }
   .gear { position: absolute; top: 12px; right: 12px; }
   .tabs a { flex: 1 1 0; flex-direction: column; gap: 3px; min-height: 56px; padding: 0 4px; font-size: 0.8rem; }

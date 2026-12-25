@@ -1606,15 +1606,6 @@ $('#app-version').textContent = `v${VERSION}`;
 // The brand reloads the app, so a new version arrives without closing it.
 $('#brand').setAttribute('aria-label', `DinnerCart v${VERSION}. Reload`);
 $('#brand').addEventListener('click', () => location.reload());
-// On a phone the banner is two rows. The brand row scrolls away with the page
-// and the tabs stay pinned: the sticky header sits that far above the top.
-const topBar = $('.top');
-const setTopHide = () => {
-  const tabs = $('.top .tabs');
-  const hide = matchMedia('(max-width: 720px)').matches ? Math.max(0, tabs.offsetTop - 6) : 0;
-  topBar.style.setProperty('--top-hide', `${hide}px`);
-};
-new ResizeObserver(setTopHide).observe(topBar);
 hydrateIcons();
 // Recipe photos that fail to load get the bowl placeholder.
 window.dcImageFallback = (img) => {
