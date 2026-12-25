@@ -98,6 +98,7 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
 
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.form[hidden] { display: none; }
 /* Config's "This device": a card that opens on tap (closed once the device is set up). */
 .device-settings summary { cursor: pointer; }
 .device-settings summary h2 { display: inline; }

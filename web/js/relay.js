@@ -55,10 +55,6 @@ export function createRelay({ url, password, fetchImpl = globalThis.fetch.bind(g
     // meal: {id?, date, title, cook, recipeUrl, recipeId, pos}; returns {meal, meals}.
     planSave: (meal) => call('PUT', '/plan', { meal }),
     planDelete: (id) => call('DELETE', `/plan?id=${encodeURIComponent(id)}`),
-    // The Home screen widget's private link: {key}, or {key: null} while it's off.
-    widgetLink: () => call('GET', '/widget-link'),
-    widgetLinkOn: () => call('POST', '/widget-link'),
-    widgetLinkOff: () => call('DELETE', '/widget-link'),
     prefs: () => call('GET', '/prefs'),
     prefsUpdate: (prefs) => call('PUT', '/prefs', { prefs }),
   };

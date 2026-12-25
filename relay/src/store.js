@@ -10,9 +10,7 @@
 //   prefs              shared household preferences (store, pantry, rating floor, daily ideas, ...)
 //   usuals             the product the household chose for each shopping item, by item name
 //   plan               the meal plan: dinners by day, each a saved recipe or written in
-//   widget             the Home screen widget's key, while its link is on
-import { safeEqual } from './auth.js';
-import { HttpError, randomHex, sha256Hex } from './http.js';
+import { HttpError, sha256Hex } from './http.js';
 
 export const DAY = 86400;
 
@@ -280,47 +278,4 @@ export async function planDelete(env, id) {
   const meals = list.filter((m) => m.id !== id);
   if (meals.length !== list.length) await putJson(env, PLAN_KEY, meals);
   return meals;
-}
-
-// ---- Home screen widget: a private link that only reads the dinners around
-// today. A widget can't keep the relay password safe, so it gets a key of its
-// own, which opens this one view and nothing else. Turning the link off
-// forgets the key.
-
-const WIDGET_KEY = 'widget';
-const WIDGET_DAYS_BACK = 8; // covers this week's Monday in any time zone
-const WIDGET_DAYS_AHEAD = 15;
-
-export async function widgetLinkGet(env) {
-  return { key: (await getJson(env, WIDGET_KEY))?.key || null };
-}
-
-// Turns the link on, or returns the one that's already on.
-export async function widgetLinkCreate(env) {
-  const current = await widgetLinkGet(env);
-  if (current.key) return current;
-  const key = randomHex(24);
-  await putJson(env, WIDGET_KEY, { key, createdAt: new Date().toISOString() });
-  return { key };
-}
-
-export async function widgetLinkDelete(env) {
-  await del(env, WIDGET_KEY);
-  return { key: null };
-}
-
-export async function widgetPlan(env, given, now = new Date()) {
-  const { key } = await widgetLinkGet(env);
-  if (!key || !given || !(await safeEqual(given, key))) {
-    throw new HttpError(401, 'bad_widget_key', 'This widget link is off or wrong. Copy it again in Config.');
-  }
-  const day = (n) => new Date(now.getTime() + n * DAY * 1000).toISOString().slice(0, 10);
-  const from = day(-WIDGET_DAYS_BACK);
-  const to = day(WIDGET_DAYS_AHEAD);
-  const [plan, library] = await Promise.all([planList(env), libraryList(env)]);
-  const meals = plan.filter((m) => m.date >= from && m.date <= to).map((m) => {
-    const saved = m.recipeUrl ? library.find((r) => r.url === m.recipeUrl || r.id === m.recipeId) : null;
-    return { id: m.id, date: m.date, title: m.title, cook: m.cook || null, recipeId: saved?.id || null, minutes: saved?.totalMinutes || null };
-  });
-  return { meals };
 }

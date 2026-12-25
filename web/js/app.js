@@ -1067,7 +1067,6 @@ function renderSettings() {
   if (configured()) {
     refreshKrogerStatus();
     loadUsuals();
-    refreshWidgetLink();
     showWidgetSend();
   }
 }
@@ -1115,37 +1114,6 @@ $('#droid-off').addEventListener('click', () => {
   widgetSender.off();
   $('#droid-off').classList.remove('on');
 });
-
-// The Home screen widget's private link (shared by the household).
-let widgetKey = null;
-function showWidgetLink(key) {
-  widgetKey = key;
-  $('#widget-status').textContent = key ? 'The link is on.' : 'The link is off. Copying it turns it on.';
-  $('#widget-off').hidden = !key;
-}
-async function refreshWidgetLink() {
-  try {
-    showWidgetLink((await relay().widgetLink()).key);
-  } catch (err) {
-    $('#widget-status').textContent = `Couldn't check: ${err.message}`;
-  }
-}
-$('#widget-copy').addEventListener('click', () => guarded(null, async () => {
-  if (!widgetKey) showWidgetLink((await relay().widgetLinkOn()).key);
-  const link = `${relayUrl().replace(/\/+$/, '')}/widget?key=${widgetKey}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    toast('Widget link copied');
-  } catch {
-    prompt('Copy the widget link:', link); // the browser refused the clipboard
-  }
-}).then(() => $('#widget-copy').classList.remove('on')));
-$('#widget-off').addEventListener('click', () => guarded(null, async () => {
-  await painted();
-  if (!confirm('Turn off the widget link? Every widget that uses it stops updating.')) return;
-  showWidgetLink((await relay().widgetLinkOff()).key);
-  toast('Widget link is off');
-}).then(() => $('#widget-off').classList.remove('on')));
 
 async function connectKroger(hash = '#settings') {
   const returnTo = `${location.origin}${location.pathname}${hash}`;
