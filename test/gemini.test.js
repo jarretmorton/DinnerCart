@@ -159,8 +159,14 @@ test('one key for all three apps, moved from where each app kept its own', () =>
   // DinnerCart kept it inside its settings; Addonaut under af_key.
   m = fakeStorage({ 'dinnercart.settings': JSON.stringify({ relayPassword: 'p', geminiKey: KEY }) });
   assert.equal(loadKey(), KEY);
-  m = fakeStorage({ af_key: 'sk-ant-old' });
+  m = fakeStorage({ af_key: 'sk-ant-old0123456789abcdefghij' });
   assert.equal(loadKey(), '', "an Anthropic key left in Addonaut isn't a Gemini key");
+  // Google's newer auth keys start "AQ." and carry over too (v1.53.1 skipped them).
+  const AQ = 'AQ.Ab8RN6Kq0123456789abcdefghijklmnop_-XY';
+  m = fakeStorage({ 'dinnercart.settings': JSON.stringify({ relayPassword: 'p', geminiKey: AQ }) });
+  assert.equal(loadKey('dinnercart'), AQ);
+  assert.equal(m.get('gemini.apiKey'), AQ);
+  assert.equal(maskKey(AQ), `AQ.A…${AQ.slice(-4)}`);
   // Forget clears the shared key and every old copy, so none comes back.
   m = fakeStorage({ 'gemini.apiKey': KEY, 'rockid.apiKey': KEY, af_key: KEY, 'dinnercart.settings': JSON.stringify({ relayPassword: 'p', geminiKey: KEY }) });
   forgetKey();
