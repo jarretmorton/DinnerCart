@@ -61,7 +61,7 @@ single-use `state` value.
 | `web/js/resolver.js` | Ingredient resolver (normalize → pantry → merge → search → pick → package count). Shared with the eval. |
 | `web/js/units.js` | Unit conversion and Kroger size parsing (`"6 ct / 12 fl oz"`, `"1/2 gal"`…). |
 | `web/js/recipes.js` | Query generation (Search, Suggest and New), structured filters, Gemini ranking. |
-| `web/js/gemini.js` | Gemini client, shared with Rock ID and Addonaut (the same file in each repo): the shared key, the model, errors, Test and setup links. |
+| `web/js/gemini.js` | Gemini client, shared with Rock ID and Addonaut (the same file in each repo): the shared key, the model, errors, Test, setup links, and the Gemini section of Settings (`mountSettings`), so it looks and reads the same in all three. |
 | `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
 | `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
 | `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older). |
@@ -161,7 +161,7 @@ app's Settings and stored only in that browser's localStorage.
 
 ### 6. In the app
 
-1. Open the site → **Settings** (the gear). Enter the relay password and Gemini key, then **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`.
+1. Open the site → **Settings** (the gear). Under **This device**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
 2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
 3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
 4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.
@@ -173,7 +173,7 @@ Everything under Household is saved on the relay, so both of you share it. The r
 
 ### 7. The rest of the household
 
-On a phone that's set up, go to **Settings → Copy setup link** and send it
+On a phone that's set up, go to **Settings → Gemini → Copy setup link** and send it
 to the other phone (it copies the link, or uses the share sheet where copying isn't allowed). Opening it
 saves the relay password, plus your Gemini key if you ticked **Include my
 Gemini key**, on that phone. Otherwise they add their own key, so each person

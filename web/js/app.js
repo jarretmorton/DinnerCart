@@ -1,7 +1,7 @@
 // DinnerCart UI controller. Plain DOM; views are re-rendered from `state`.
 import { generateCook } from './cook.js';
 import { NoStepsError, createCookView } from './cook-view.js';
-import { DEFAULT_MODEL, DEFAULT_MODEL_LABEL, KEY_URL, TEXT, createGemini, forgetKey, listModels, loadKey, loadModel, saveKey, saveModel, testGemini, copyLink } from './gemini.js';
+import { createGemini, forgetKey, loadKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
 import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
@@ -1022,7 +1022,7 @@ function renderSettings() {
   // "This device" stays closed once set up; until then it's what Settings is for.
   if (!configured()) $('#device-settings').open = true;
   for (const k of ['relayUrl', 'relayPassword']) form.elements[k].value = settings[k] || '';
-  form.elements.geminiKey.value = loadKey();
+  geminiSettings.refresh();
   if (DEFAULT_RELAY_URL) form.elements.relayUrl.placeholder = DEFAULT_RELAY_URL;
   $('#relay-url-hint').hidden = !DEFAULT_RELAY_URL;
   const pf = $('#prefs-form');
@@ -1216,41 +1216,32 @@ function summarizeTimings(records = []) {
   });
 }
 
-// A result line with Google's own words folded under it.
-const resultLine = ({ ok, text, detail }) => `<li>${ok ? '✅' : '⚠️'} ${h(text)}${detail ? `<details><summary>Details</summary><code>${h(detail)}</code></details>` : ''}</li>`;
-
-// "Test": the key (free), then one short request to the model.
-async function runGeminiTest() {
-  const out = $('#gemini-tests');
-  out.innerHTML = '<li>Testing…</li>';
-  const key = $('#settings-form').elements.geminiKey.value.trim() || loadKey();
-  out.innerHTML = (await testGemini({ apiKey: key, model: loadModel('dinnercart') })).map(resultLine).join('');
-  $('#gemini-test-btn').classList.add('on');
-}
-
-// Settings (Advanced): the model picker. The default, then every model the key
-// can ask (once Google's list arrives), and always the one in use.
-let geminiModels = [];
-function renderModelPicker() {
-  const sel = $('#gemini-model');
-  const current = loadModel('dinnercart');
-  const ids = [...new Set([current, ...geminiModels.map((m) => m.id)])].filter((id) => id !== DEFAULT_MODEL);
-  const label = (id) => geminiModels.find((m) => m.id === id)?.label;
-  sel.innerHTML = [`<option value="${h(DEFAULT_MODEL)}">Default: ${h(DEFAULT_MODEL_LABEL)}</option>`,
-    ...ids.map((id) => `<option value="${h(id)}">${h(label(id) ? `${label(id)} (${id})` : id)}</option>`)].join('');
-  sel.value = current;
-  $('#gemini-model-note').textContent = current === DEFAULT_MODEL ? '' : `Using ${current}. Pick Default to go back to Flash-Lite.`;
-}
-async function refreshModelList() {
-  const key = loadKey();
-  if (!key) return;
-  try {
-    geminiModels = await listModels({ apiKey: key });
-  } catch {
-    geminiModels = []; // the picker still offers the default and the current model
-  }
-  renderModelPicker();
-}
+// Settings → Gemini: built by gemini.js, the same block as in Rock ID and
+// Addonaut. Its setup link also sets up the household's relay.
+const geminiSettings = mountSettings($('#gemini-settings'), {
+  app: 'dinnercart',
+  appName: 'DinnerCart',
+  cls: {
+    section: 'gemini-block', heading: 'gemini-head', intro: 'hint', steps: 'hint steps', label: 'field-label',
+    status: 'key-status', hint: 'hint', row: 'actions', get: 'go', go: 'go', save: 'save', drop: 'drop',
+    quiet: '', confirm: 'confirm-box', message: 'key-message', check: 'inline-check', results: 'diagnostics', details: 'advanced',
+  },
+  setupLink: {
+    keyChoice: true,
+    note: 'Copy setup link copies a link that sets up DinnerCart on another phone in your household: the relay, its password and, if you tick the box, your Gemini key. Send it only to people in your household.',
+    make: (withKey) => {
+      if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
+      return makeSetupLink(`${location.origin}${location.pathname}`, {
+        relayUrl: settings.relayUrl,
+        relayPassword: settings.relayPassword,
+        geminiKey: withKey ? loadKey() : '',
+      });
+    },
+  },
+  // A tapped button goes solid at once (the click listener above); it stays
+  // solid only while what it did is still in effect.
+  settle: (b, done) => { if (!done) b.classList.remove('on'); },
+});
 
 async function findStores() {
   const zip = $('#zip').value.trim();
@@ -1399,9 +1390,6 @@ document.addEventListener('change', (e) => {
     s.servings = Math.max(1, Number(el.value) || 1);
     persist();
     renderShoppingList();
-  } else if (el.id === 'gemini-model') {
-    saveModel('dinnercart', el.value);
-    renderModelPicker();
   } else if (el.name === 'store') {
     const store = JSON.parse(el.dataset.store);
     guarded(null, async () => {
@@ -1425,18 +1413,6 @@ $('#zip-btn').addEventListener('click', async () => {
   if ($('#store-list').textContent === 'Searching…') $('#store-list').innerHTML = '';
 });
 $('#diagnose-btn').addEventListener('click', diagnose);
-$('#gemini-test-btn').addEventListener('click', () => runGeminiTest().catch((err) => toast(err.message, 'error')));
-$('#gemini-get').addEventListener('click', () => { window.open(KEY_URL, '_blank', 'noopener'); $('#gemini-get').classList.remove('on'); });
-$('#gemini-advanced').addEventListener('toggle', (e) => { if (e.target.open) refreshModelList(); });
-$('#gemini-forget').addEventListener('click', async () => {
-  await painted();
-  if (loadKey() && confirm(TEXT.forgetConfirm)) {
-    forgetKey();
-    $('#settings-form').elements.geminiKey.value = '';
-    toast('Gemini key forgotten.');
-  }
-  $('#gemini-forget').classList.remove('on');
-});
 $('#kroger-connect').addEventListener('click', async () => {
   if (!await guarded(null, () => connectKroger())) $('#kroger-connect').classList.remove('on');
 });
@@ -1469,18 +1445,11 @@ $('#prefs-form').addEventListener('input', () => $('#prefs-save').classList.remo
 $('#settings-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.elements;
-  const key = f.geminiKey.value.trim();
-  // An emptied key field forgets the key, which the other apps share, so it asks.
-  if (!key && loadKey() && !confirm(TEXT.forgetConfirm)) {
-    $('#device-save').classList.remove('on');
-    return;
-  }
   settings = {
     relayUrl: ((u) => (u === DEFAULT_RELAY_URL ? '' : u))(f.relayUrl.value.trim().replace(/\/+$/, '')),
     relayPassword: f.relayPassword.value,
   };
   storage.saveSettings(settings);
-  saveKey(key);
   toast('Saved on this device');
   $('#device-save').classList.add('on');
   library = null;
@@ -1502,16 +1471,6 @@ $('#paste-setup-btn').addEventListener('click', async () => {
   renderSettings();
   route();
 });
-
-$('#share-setup-btn').addEventListener('click', () => guarded(null, async () => {
-  if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
-  const link = makeSetupLink(`${location.origin}${location.pathname}`, {
-    relayUrl: settings.relayUrl,
-    relayPassword: settings.relayPassword,
-    geminiKey: $('#share-gemini').checked ? loadKey() : '',
-  });
-  if (await copyLink(link, 'DinnerCart setup') === 'copied') toast('Setup link copied. Open it on the other phone.');
-}).then(() => $('#share-setup-btn').classList.remove('on')));
 
 $('#prefs-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1552,7 +1511,7 @@ function applySetupLink(hash = location.hash) {
   }
   const done = Boolean(loadKey());
   history.replaceState(null, '', `${location.pathname}${location.search}${done ? '#find' : '#settings'}`);
-  toast(done ? 'This device is set up.' : 'Almost done: add your Gemini key and press Save.');
+  toast(done ? 'This device is set up.' : 'Almost done: add your Gemini key and tap Save key.');
 }
 
 // Opening the app starts on Search (a home-screen app can come back on
@@ -1604,7 +1563,6 @@ window.dcImageFallback = (img) => {
   div.innerHTML = icon('bowl');
   img.replaceWith(div);
 };
-renderModelPicker();
 applySearchDefaults();
 $('#criteria').addEventListener('change', () => { findFormTouched = true; });
 

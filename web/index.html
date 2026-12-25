@@ -108,38 +108,20 @@
     <section id="view-settings" class="view" hidden>
       <!-- Closed unless this device isn't set up yet (app.js opens it then). -->
       <details id="device-settings" class="card device-settings">
-        <summary><h2>This device</h2><span class="muted small-text">Relay, Gemini, Check setup, setup link, sign out</span></summary>
+        <summary><h2>This device</h2><span class="muted small-text">Relay, Check setup, Gemini, setup link, sign out</span></summary>
         <form id="settings-form" class="form">
           <p class="wide hint">Stored only in this browser (an app added to the home screen keeps its own). Have a setup link? <button type="button" class="small link" id="paste-setup-btn">Paste it here</button></p>
           <label class="wide">Relay URL <input name="relayUrl" type="url" placeholder="https://dinnercart-relay.YOURNAME.workers.dev"></label>
           <p class="wide hint" id="relay-url-hint" hidden>Already set for this site. Leave it blank unless you use a different relay.</p>
           <label class="wide">Relay password <input name="relayPassword" type="password" autocomplete="current-password"></label>
-          <h3 class="wide gemini-head">Gemini</h3>
-          <label class="wide">Gemini API key <input name="geminiKey" type="password" autocomplete="off" placeholder="AIza…"></label>
-          <p class="wide hint">Stored only in this browser, and shared by DinnerCart, Rock ID and Addonaut, so you paste it once. It is sent only to Google. Save keeps it with the rest of this form.</p>
-          <div class="wide actions">
-            <button type="button" class="go" id="gemini-get">Get a free key</button>
-            <button type="button" class="drop" id="gemini-forget">Forget key</button>
-            <button type="button" class="go" id="gemini-test-btn">Test</button>
-          </div>
-          <p class="wide hint">Test checks the key (free), then sends one short request to the model and times it.</p>
-          <ul id="gemini-tests" class="wide diagnostics"></ul>
-          <details id="gemini-advanced" class="wide advanced">
-            <summary>Advanced</summary>
-            <label class="wide">Model <select id="gemini-model"></select></label>
-            <p class="wide hint" id="gemini-model-note" aria-live="polite"></p>
-            <p class="wide hint">Flash-Lite has the free tier's highest limits. Another model may answer better but runs out sooner, and some have no free allowance at all. Takes effect immediately, on this device only.</p>
-          </details>
           <div class="wide actions">
             <button type="submit" class="save" id="device-save">Save</button>
             <button type="button" class="go" id="diagnose-btn">Check setup</button>
           </div>
           <ul id="diagnostics" class="wide diagnostics"></ul>
-          <div class="wide actions">
-            <button type="button" class="go" id="share-setup-btn"><span data-icon="share"></span> Copy setup link</button>
-            <label class="inline-check"><input type="checkbox" id="share-gemini"> Include my Gemini key</label>
-          </div>
-          <p class="wide hint">Sets up another phone in your household with one tap. The link contains the relay password, so only send it to people in your household.</p>
+          <!-- The Gemini section is built by gemini.js (mountSettings), the same in
+               DinnerCart, Rock ID and Addonaut. -->
+          <div id="gemini-settings" class="wide"></div>
           <div class="wide actions">
             <button type="button" class="drop" id="sign-out-btn">Sign out</button>
             <label class="inline-check"><input type="checkbox" id="sign-out-gemini"> Also forget the Gemini key</label>
