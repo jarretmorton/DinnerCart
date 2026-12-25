@@ -24,6 +24,8 @@
   --warn-soft: #FCEFD2;
   --bad: #B3261E;
   --shadow: 0 1px 0 #DEE3DF;
+  --tray: #EEF1EE;             /* the banner's tab tray */
+  --raised: 0 1px 2px rgba(29, 36, 32, 0.10), 0 2px 8px rgba(29, 36, 32, 0.08);
   --radius: 18px;
   --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -53,6 +55,8 @@
     --warn-soft: #3A3020;
     --bad: #F2928A;
     --shadow: 0 1px 0 #0B0E0C;
+    --tray: #111513;
+    --raised: 0 0 0 1px #36403B;
     color-scheme: dark;
   }
 }
@@ -66,7 +70,7 @@ body {
   padding-bottom: 80px;
 }
 a { color: var(--basil); }
-h2, h3, legend, .suggest, .brand { font-family: var(--serif); }
+h2, h3, legend, .suggest { font-family: var(--serif); }
 h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
 h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .icon { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex-shrink: 0; }
@@ -74,24 +78,46 @@ h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .suggest:hover { color: var(--basil); }
 .subhead { margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--rule); }
 
+/* The "Friendly" banner, after HarkenJot: the brand (icon, name, version and
+   tagline) is one button that reloads the app; the pages sit in a tray, the
+   current one raised; Settings is its own square gear, always last. */
 .top {
   position: sticky; top: 0; z-index: 10;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; align-items: center; gap: 10px;
   padding: 10px 16px;
   background: var(--card); border-bottom: 1px dashed var(--rule);
 }
-.brand { font-weight: 800; font-size: 1.2rem; text-decoration: none; color: var(--text); }
-.brand-mark { width: 1.35em; height: 1.35em; border-radius: 22%; vertical-align: -0.3em; flex-shrink: 0; align-self: center; }
-.version { font-family: var(--sans); font-weight: 400; font-size: 0.72rem; color: var(--muted); }
-nav { display: flex; gap: 4px; }
-nav a { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; text-decoration: none; color: var(--muted); }
-.nav-icon { display: inline-flex; }
-nav a.active { background: var(--basil-soft); color: var(--basil); font-weight: 600; }
-/* Count floats over the tab's top-right corner so it doesn't widen the tab. */
+.brand {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px;
+  padding: 0; margin-right: auto; border: 0; border-radius: 12px; background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.brand-mark { width: 36px; height: 36px; border-radius: 22%; flex-shrink: 0; }
+.brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand-line { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.brand-name { font-family: var(--serif); font-weight: 800; font-size: 1.3rem; line-height: 1.05; }
+.version { font-family: var(--sans); font-weight: 400; font-size: 0.68rem; color: var(--muted); }
+.tagline { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--tray); flex-shrink: 0; }
+.tabs a {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 10px; border-radius: 9px; font-size: 0.9rem; text-decoration: none; color: var(--muted); white-space: nowrap;
+}
+.tabs a.active { background: var(--card); color: var(--basil); font-weight: 600; box-shadow: var(--raised); }
+.nav-icon { display: inline-flex; font-size: 18px; }
+.gear {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--muted); text-decoration: none;
+}
+.gear .nav-icon { font-size: 20px; }
+.gear.active { border-color: var(--basil); background: var(--basil-soft); color: var(--basil); }
+/* Beside the label on wide screens; on the tab's corner on phones. */
 .badge {
-  position: absolute; top: -6px; right: -12px; min-width: 18px; padding: 0 5px;
-  background: var(--basil); color: var(--basil-text); border-radius: 9px;
-  font-size: 0.7rem; font-weight: 600; line-height: 18px; text-align: center; pointer-events: none;
+  position: static; min-width: 16px; padding: 0 4px;
+  background: var(--basil); color: var(--basil-text); border-radius: 8px;
+  font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; pointer-events: none;
 }
 
 main { max-width: 900px; margin: 0 auto; padding: 16px; }
@@ -356,23 +382,20 @@ body:not(.cook-open) .timers { bottom: 72px; }
 .stores label { flex-direction: row; align-items: center; gap: 8px; color: var(--text); padding: 6px 0; }
 .stores input { width: auto; }
 
-/* Not enough room for icons and names on one row: icons only. */
+/* Phones: brand centred with the gear in its corner, then four equal tabs
+   with the icon above the name. --top-hide (app.js) lets the brand row
+   scroll away while the tabs stay pinned. */
 @media (max-width: 720px) {
-  .top { flex-wrap: nowrap; }
-  nav { gap: 0; flex-shrink: 0; }
-  /* Fixed px so the icons don't grow with the phone's text-size setting; the title gets that room. */
-  nav a { padding: 7px; font-size: 21px; line-height: 1; }
-  .nav-label { display: none; }
-  nav .badge { top: -2px; right: -2px; font-size: 11px; line-height: 16px; min-width: 16px; }
+  .top { top: calc(-1 * var(--top-hide, 0px)); flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
+  .brand { align-self: center; margin-right: 0; max-width: calc(100% - 96px); }
+  .gear { position: absolute; top: 12px; right: 12px; }
+  .tabs a { flex: 1 1 0; flex-direction: column; gap: 3px; min-height: 56px; padding: 0 4px; font-size: 0.8rem; }
+  .tabs a .nav-icon { font-size: 21px; }
+  .badge { position: absolute; top: 4px; right: calc(50% - 26px); }
 }
 
 @media (max-width: 520px) {
   main { padding: 12px; }
-  .top { padding: 8px 12px; }
-  .brand { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; min-width: 0; font-size: 1.2rem; }
-  /* Version tucks in small next to the name so the title never gets cut off. */
-  .version { font-size: 0.56rem; letter-spacing: -0.01em; opacity: 0.9; }
-  nav a { padding: 7px 5px; } /* five tabs: a little closer together */
   .item { grid-template-columns: 44px 1fr; }
   .item img, .item .noimg { width: 44px; height: 44px; }
   .item .side { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
@@ -385,15 +408,13 @@ body:not(.cook-open) .timers { bottom: 72px; }
   .check-field { padding-left: 9px; padding-right: 9px; gap: 6px; }
   .search-actions { gap: 6px; }
   .search-actions button { padding-left: 4px; padding-right: 4px; gap: 4px; font-size: 0.94rem; }
-  .top { padding: 8px 10px; }
-  .brand { font-size: 1.12rem; gap: 3px; }
-  nav a { padding: 7px 3px; font-size: 19px; }
+  .brand-name { font-size: 1.15rem; }
+  .brand-mark { width: 32px; height: 32px; }
   .recipe .buttons { gap: 6px; }
   .recipe .buttons button { padding-left: 6px; padding-right: 6px; gap: 4px; }
 }
 @media (max-width: 340px) {
-  .brand { font-size: 1.04rem; }
-  .top { gap: 4px; }
+  .tagline { display: none; }
   /* The bold green labels need a touch less room on the smallest phones. */
   .search-actions button { font-size: 0.88rem; }
 }
