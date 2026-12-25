@@ -65,6 +65,11 @@ const RETIRED_KEY = 'dinnercart.retiredModels';
 export const loadRetiredModels = () => read(RETIRED_KEY, []);
 export const addRetiredModel = (name) => write(RETIRED_KEY, [...new Set([...loadRetiredModels(), name])]);
 
+// The DroidWidgets widget on this phone: {on, at, sent, missed}.
+const WIDGET_SEND_KEY = 'dinnercart.widgetSend';
+export const loadWidgetSend = () => read(WIDGET_SEND_KEY, { on: false });
+export const saveWidgetSend = (v) => write(WIDGET_SEND_KEY, v);
+
 // Sign out: forget everything DinnerCart keeps on this device (all its
 // keys start with "dinnercart."). Household data on the relay stays.
 export function clearDevice() {

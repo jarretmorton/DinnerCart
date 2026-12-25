@@ -197,9 +197,19 @@
         <div class="wide actions"><button type="submit" class="save" id="prefs-save">Save household settings</button></div>
       </form>
 
-      <div class="card form">
+      <div class="card form" id="droid-card" hidden>
         <h2 class="wide">Home screen widget</h2>
-        <p class="wide hint">A private link that lets a widget show the week's dinners: names, days, who's cooking and minutes. It only reads. It can't change the plan or reach your Fred Meyer cart.</p>
+        <p class="wide hint">Gives the dinners (names, days, who's cooking and minutes) to the DroidWidgets app on this phone. Nothing goes online.</p>
+        <p class="wide" id="droid-status"></p>
+        <div class="wide actions">
+          <button type="button" class="drop" id="droid-off" hidden>Turn off</button>
+          <button type="button" class="go" id="droid-send"><span data-icon="share"></span> <span id="droid-send-label">Turn on</span></button>
+        </div>
+      </div>
+
+      <div class="card form">
+        <h2 class="wide">Widget link</h2>
+        <p class="wide hint">For a widget that reads the plan online. A private link that lets a widget show the week's dinners: names, days, who's cooking and minutes. It only reads. It can't change the plan or reach your Fred Meyer cart.</p>
         <p class="wide" id="widget-status">Status unknown.</p>
         <div class="wide actions">
           <button type="button" class="drop" id="widget-off" hidden>Turn off</button>
