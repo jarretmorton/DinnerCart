@@ -61,14 +61,14 @@ single-use `state` value.
 | `web/js/resolver.js` | Ingredient resolver (normalize → pantry → merge → search → pick → package count). Shared with the eval. |
 | `web/js/units.js` | Unit conversion and Kroger size parsing (`"6 ct / 12 fl oz"`, `"1/2 gal"`…). |
 | `web/js/recipes.js` | Query generation (Search, Suggest and New), structured filters, Gemini ranking. |
-| `web/js/gemini.js` | Gemini client with the strong → light fallback. |
+| `web/js/gemini.js` | Gemini client, shared with Rock ID and Addonaut (the same file in each repo): the shared key, the model, errors, Test, setup links, and the Gemini section of Settings (`mountSettings`), so it looks and reads the same in all three. |
 | `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
 | `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
 | `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older). |
 | `web/js/links.js` | Links that open one saved recipe (`#recipe=<id>`) or one day on the plan (`#plan=YYYY-MM-DD`). |
 | `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
 | `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
-| `web/js/setup-link.js` | The "Share setup link" that sets up another phone in one tap. |
+| `web/js/setup-link.js` | The setup link (**Copy link**) that sets up another phone in one tap. |
 | `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
 | `web/js/icons.js` | The app's line icons. |
 | `web/js/version.js` | App version shown in the header. |
@@ -155,29 +155,28 @@ that, every push to `main` deploys whatever changed.
 
 ### 5. Gemini key (each person, on each device)
 
-Get a free key at <https://aistudio.google.com/apikey>. The free tier may use
+Get a free key at <https://aistudio.google.com/apikey> (Settings → Gemini → **Get key** opens it). The free tier may use
 prompts for training, which is fine for this app. The key is pasted into the
 app's Settings and stored only in that browser's localStorage.
 
 ### 6. In the app
 
-1. Open the site → **Settings** (the gear). Enter the relay password and Gemini key, then **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`.
+1. Open the site → **Settings** (the gear). Under **This device**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
 2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
 3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
 4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.
 5. Set the search defaults (max time, servings, minimum rating), your "what to leave out" list, your shopping preferences (optional, see *Pick and send*), and the pantry staples list. Pantry items are never added to the cart.
 
-Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device.
+Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device. The Gemini key is also shared with Rock ID and Addonaut in the same browser, so it's pasted once for all three.
 
-**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, Gemini key and its searches, picks and list. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
+**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
 
 ### 7. The rest of the household
 
-On a phone that's set up, go to **Settings → Share setup link** and send it
-to the other phone (it uses the share sheet, or copies the link). Opening it
-saves the relay password, plus your Gemini key if you ticked **Include my
-Gemini key**, on that phone. Otherwise they add their own key, so each person
-uses their own free Gemini quota. The settings travel in the part of the
+On a phone that's set up, go to **Settings → Gemini → Copy link** and send it
+to the other phone (it copies the link, or uses the share sheet where copying isn't allowed). Opening it
+saves the relay password and your Gemini key on that phone, so you share one
+free Gemini quota. To use their own, they paste their key in and tap **Save key**. The settings travel in the part of the
 link after `#`, which browsers never send to any server. The link does carry
 the relay password, so only send it within your household.
 
@@ -190,7 +189,7 @@ time. If an icon was added before version 1.30, remove it and add it again.
 
 On an iPhone the home-screen app keeps its own storage, apart from Safari, so
 it starts at Settings the first time. Tap **Paste it here** (under This device)
-and paste a setup link from **Share setup link**, or type the settings in.
+and paste a setup link from **Copy link**, or type the settings in.
 
 ## Using it
 
@@ -218,7 +217,7 @@ to an outline if you cancel or it fails.
 ### Search
 
 - **What sounds good?** Describe it in your own words. The box rotates ideas
-  that Gemini writes fresh once a day (light model, using the season and your
+  that Gemini writes fresh once a day (using the season and your
   saved recipes; shared by both of you; a built-in list fills the gap). Tap
   the label to use the idea showing. Or paste a link to a recipe page and
   press **Search**: that recipe joins the results at the top, like any
@@ -305,8 +304,7 @@ that day.
 
 - Gemini rewrites the recipe page's own steps into one action per step, plus
   a **Before you start** list (preheat, prep pans, chop and measure). Every
-  temperature, time and amount stays as the original gives it. Cook always
-  uses the strong model (the light one only if the strong one is rate limited).
+  temperature, time and amount stays as the original gives it.
 - **Checked:** every ingredient on the list has to be named in the steps. If
   Gemini leaves one out, the app asks once more; anything still missing, or a
   temperature from the original that didn't make it in, is flagged at the top.
@@ -398,11 +396,10 @@ misses), and **package-count accuracy**. Full results are written to
 `eval/results/latest.json` (without your store's ID, since the workflow
 publishes that file). Run it after every resolver or prompt change. The
 *Resolver eval* workflow also runs it on pushes to `main` that touch the
-resolver, once the secrets are set. Those runs use the light model
-(`gemini-flash-lite-latest`), so they don't spend the strong model's small free
-daily allowance (each run takes about 7 requests, and the limit is counted per
-model). To score the strong model, run the workflow by hand from the Actions
-tab and choose `gemini-flash-latest`. A failed run shows as failed, with the
+resolver, once the secrets are set. Those runs use the app's default model,
+Flash-Lite (`gemini-flash-lite-latest`); each run takes about 7 requests. To
+score another model, run the workflow by hand from the Actions tab and choose
+`gemini-flash-latest`. A failed run shows as failed, with the
 error in the run's summary. Locally, set `GEMINI_MODEL` to pick the model.
 
 To lock a case to the exact product, add `"upcs": ["0001111041700"]` to its
@@ -445,7 +442,7 @@ the original page's instructions, and always links to the source page.
 - Pages that block bots or have no `schema.org/Recipe` markup are skipped. They're listed under "couldn't be read" with the reason.
 - Free Cloudflare Workers get 10 ms of CPU per request. That's why each recipe page is parsed in its own request.
 - Cook needs the recipe page to publish its steps in `schema.org/Recipe` markup; pages that don't just link to the original. Gemini's rewrite is checked for missing ingredients and temperatures, but it can still get something wrong, so glance at the original for anything critical.
-- The Gemini free tier is rate-limited, and tightly: the strong model (`gemini-flash-latest`) can allow as few as 20 requests a day. A search uses about 2, Match 2 to 3, Cook 1 to 2. Each visit starts on the strong model. When it hits its limit, shows no sign of life within 30 seconds or isn't done within a minute (the same for Search, Match and Cook; Light, with nothing to switch to, gets the whole minute; requests are regular one-piece ones: streaming was tried and came out about 10 s slower on the phone), or is overloaded, the app switches to the light model (`gemini-flash-lite-latest`) until you reload; when it's the daily limit, every visit starts on Light until the limit resets (midnight Pacific). The Strong (anvil) / Light (feather) toggle in Settings shows which model is active and can be switched by hand. Settings → Check setup shows how long Gemini takes on this device; Settings → Test Gemini speed (separate, since it's slow) compares a streamed and a regular request and times the same one-line test on a few other Flash-Lite and Flash models the key can use. Errors say what happened in plain words (daily limit used up and when it resets, no answer in time, bad key, offline). Adding billing to the Gemini key raises the limits.
+- The Gemini free tier is rate-limited. DinnerCart uses Flash-Lite (`gemini-flash-lite-latest`) by default, which has the free tier's highest limits; Google keeps that name pointed at its current stable Flash-Lite. A search uses about 2 requests, Match 2 to 3, Cook 1 to 2. Nothing switches models by itself: another model can be picked in Settings → This device → Advanced, on that device only, and some (Pro) have no free allowance at all. A request that hits the per-minute limit or finds Gemini overloaded is retried after a short wait; one that isn't done within a minute, or hits the daily limit, says so (the daily limit resets at midnight Pacific). **Test key** checks the key (which costs nothing) and times one short request; **Check setup** also shows how long Gemini has taken on this device. Errors say what happened in plain words, with Google's own words under Details. Adding billing to the Gemini key raises the limits. The client is `web/js/gemini.js`, the same file as in Rock ID and Addonaut: change it in one repo, then copy it to the other two.
 
 ## License
 
@@ -454,7 +451,7 @@ MIT. See [LICENSE](LICENSE). The fonts and borrowed icons keep their own license
 ## Credits
 
 - Fonts: [Fraunces](https://github.com/undercasetype/Fraunces) and [Inter](https://github.com/rsms/inter), both under the SIL Open Font License, self-hosted in `web/fonts/`.
-- Icons: drawn for DinnerCart, except the feather (Light model) and the three family-rating faces (mood-happy, mood-empty, mood-sad), which are from [Tabler Icons](https://tabler.io/icons) (MIT License, © 2020-2024 Paweł Kuna).
+- Icons: drawn for DinnerCart, except the three family-rating faces (mood-happy, mood-empty, mood-sad), which are from [Tabler Icons](https://tabler.io/icons) (MIT License, © 2020-2024 Paweł Kuna).
 
 ## Build plan status
 

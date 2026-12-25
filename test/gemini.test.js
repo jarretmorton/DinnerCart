@@ -1,224 +1,241 @@
+// The Gemini client shared with Rock ID and Addonaut (web/js/gemini.js).
+// These tests cover all three apps' copies, which are kept identical.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGemini, createModelSwitch, retryDelayMs, waitText } from '../web/js/gemini.js';
+import {
+  DEFAULT_MODEL, createGemini, explainError, forgetKey, listModels, loadKey, loadModel, makeSetupLink,
+  maskKey, msUntilMidnightPacific, parseJson, readSetupLink, retryDelayMs, saveKey, saveModel, testGemini, waitText,
+} from '../web/js/gemini.js';
 
-const ok = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }), { status: 200 });
+const reply = (text, extra = {}) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, ...extra }] }), { status: 200 });
+const ok = () => reply('{"ok":true}');
 const modelOf = (url) => decodeURIComponent(url.split('/models/')[1].split(':')[0]);
+const err = (status, error) => new Response(JSON.stringify({ error: { code: status, ...error } }), { status });
 // The free tier's daily-limit answer, as Gemini sends it.
-const dailyLimit = () => new Response(JSON.stringify({ error: {
-  code: 429,
+const dailyLimit = () => err(429, {
   message: 'You exceeded your current quota. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20',
   details: [
     { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] },
     { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '14389.4s' },
   ],
-} }), { status: 429 });
-const switchLog = (opts = {}) => {
-  const changes = [];
-  const sw = createModelSwitch({ strong: 'strong-m', light: 'light-m', onChange: (...c) => changes.push(c), ...opts });
-  return { sw, changes };
-};
+});
 
-test('daily limit: strong drops to light at once, remembering when it resets; both used up says so plainly', async () => {
-  const { sw, changes } = switchLog();
-  const called = [];
-  let lightLimited = false;
-  const fetchImpl = async (url) => {
-    called.push(modelOf(url));
-    return modelOf(url) === 'strong-m' || lightLimited ? dailyLimit() : ok();
+// A localStorage stand-in for the storage helpers.
+function fakeStorage(init = {}) {
+  const m = new Map(Object.entries(init));
+  globalThis.localStorage = {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() { return m.size; },
   };
-  const g = createGemini({ apiKey: 'k', model: sw, fetchImpl });
-  const before = Date.now();
-  assert.deepEqual(await g.json('p', {}), { ok: true });
-  assert.deepEqual(called, ['strong-m', 'light-m']);
-  const [tier, model, reason, until] = changes[0];
-  assert.deepEqual([tier, model, reason], ['light', 'light-m', 'limit']);
-  assert.ok(until >= before + 14_389_000 && until <= Date.now() + 14_390_000, 'reset time from RetryInfo');
+  return m;
+}
+const KEY = 'AIzaSyA-0123456789abcdefghijklmnopqrstu';
 
-  lightLimited = true;
-  const started = Date.now();
-  await assert.rejects(g.json('p', {}), (err) => err.status === 429 && /free daily limit is used up on both models\. It resets in about 4 hours/.test(err.message));
-  assert.ok(Date.now() - started < 1000, 'no waiting hours for a daily limit');
+test('Flash-Lite by default, the key in a header, never the URL', async () => {
+  const seen = [];
+  const g = createGemini({ apiKey: KEY, fetchImpl: async (url, init) => { seen.push({ url, init }); return ok(); } });
+  assert.equal(g.model, 'gemini-flash-lite-latest');
+  assert.deepEqual(await g.json('p', { type: 'OBJECT' }), { ok: true });
+  assert.equal(modelOf(seen[0].url), DEFAULT_MODEL);
+  assert.ok(!seen[0].url.includes(KEY));
+  assert.equal(seen[0].init.headers['x-goog-api-key'], KEY);
+  const body = JSON.parse(seen[0].init.body);
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+  assert.equal(body.generationConfig.maxOutputTokens, 8192, 'room for thinking as well as the answer');
+  assert.deepEqual(body.generationConfig.responseSchema, { type: 'OBJECT' });
+  assert.throws(() => createGemini({}), /Add your Gemini API key in Settings/);
 });
 
-test('a strong model that never answers times out and drops to light; light timing out is a clear error', async () => {
-  const { sw, changes } = switchLog();
-  let aborted = false;
-  const hang = (init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => { aborted = true; reject(new DOMException('aborted', 'AbortError')); }));
-  const g = createGemini({ apiKey: 'k', model: sw, fetchImpl: async (url, init) => (modelOf(url) === 'strong-m' ? hang(init) : ok()) });
-  assert.deepEqual(await g.json('p', {}, { timeoutMs: 30 }), { ok: true });
-  assert.ok(aborted, 'the hung request is cancelled');
-  assert.deepEqual(changes.map((c) => c.slice(0, 3)), [['light', 'light-m', 'slow']]);
-  assert.equal(changes[0][3], null, 'only until reload');
-
-  const stuck = createGemini({ apiKey: 'k', model: 'light-m', fetchImpl: async (_url, init) => hang(init) });
-  await assert.rejects(stuck.json('p', {}, { timeoutMs: 30 }), /Gemini didn't finish within 0 seconds\. Try again in a moment\./);
+test('parts (a photo) and a system prompt pass straight through; no schema is fine', async () => {
+  let body;
+  const g = createGemini({ apiKey: KEY, model: 'gemini-x', fetchImpl: async (_u, init) => { body = JSON.parse(init.body); return ok(); } });
+  const parts = [{ text: 'what rock?' }, { inline_data: { mime_type: 'image/jpeg', data: 'AAAA' } }];
+  await g.json(parts, null, { system: 'be brief', temperature: 1 });
+  assert.deepEqual(body.contents[0].parts, parts);
+  assert.equal(body.systemInstruction.parts[0].text, 'be brief');
+  assert.equal(body.generationConfig.temperature, 1);
+  assert.ok(!('responseSchema' in body.generationConfig));
 });
 
-test('an overloaded strong model gets one more try, then light', async () => {
-  const { sw, changes } = switchLog();
+test('nothing switches models: a used-up daily limit is reported, with when it resets', async () => {
   const called = [];
-  const g = createGemini({ apiKey: 'k', model: sw, fetchImpl: async (url) => { called.push(modelOf(url)); return modelOf(url) === 'strong-m' ? new Response('{}', { status: 503 }) : ok(); } });
-  assert.deepEqual(await g.json('p', {}), { ok: true });
-  assert.deepEqual(called, ['strong-m', 'strong-m', 'light-m']);
-  assert.equal(changes[0][2], 'busy');
+  const g = createGemini({ apiKey: KEY, fetchImpl: async (url) => { called.push(modelOf(url)); return dailyLimit(); } });
+  await assert.rejects(g.json('p'), (e) => e.kind === 'daily' && e.status === 429
+    && /free daily limit for gemini-flash-lite-latest is used up\. It resets in about 4 hours\.$/.test(e.message)
+    && /limit: 20/.test(e.detail) && e.resetAt > Date.now());
+  assert.deepEqual(called, [DEFAULT_MODEL], 'asked once, on the same model');
+  const picked = createGemini({ apiKey: KEY, model: 'gemini-pro-x', fetchImpl: async () => dailyLimit() });
+  await assert.rejects(picked.json('p'), /used up\. It resets in about 4 hours\. The default model has its own, larger allowance/);
 });
 
-test('plain errors: bad key, offline, per-minute limit', async () => {
-  const badKey = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async () => new Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', { status: 400 }) });
-  await assert.rejects(badKey.json('p', {}), /doesn't accept this API key\. Check it in Settings/);
-  const offline = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
-  await assert.rejects(offline.json('p', {}), /Couldn't reach Gemini \(Failed to fetch\)/);
-  const busy = createGemini({ apiKey: 'k', model: 'm', maxRetries: 0, fetchImpl: async () => new Response('{"error":{"message":"Resource exhausted"}}', { status: 429 }) });
-  await assert.rejects(busy.json('p', {}), /too many requests right now\. Wait a minute/);
+test('a model with no free allowance says so', async () => {
+  const g = createGemini({ apiKey: KEY, model: 'gemini-9-pro', fetchImpl: async () => err(429, { message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-9-pro' }) });
+  await assert.rejects(g.json('p'), (e) => e.kind === 'no-free' && /gemini-9-pro has no free allowance on this key\. Pick the default model/.test(e.message));
 });
 
-test('a switch can start on light (strong paused); helpers', () => {
-  assert.equal(createModelSwitch({ initial: 'light' }).tier, 'light');
-  assert.equal(createModelSwitch().tier, 'strong');
+test('a per-minute limit and an overloaded server are waited out and retried', async () => {
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms > 1000 ? 0 : ms, ...a); // skip the waits
+  try {
+    let n = 0;
+    const g = createGemini({ apiKey: KEY, fetchImpl: async () => (++n === 1 ? err(429, { message: 'Resource exhausted' }) : n === 2 ? err(503, { message: 'overloaded' }) : ok()) });
+    assert.deepEqual(await g.json('p'), { ok: true });
+    assert.equal(n, 3);
+    const always = createGemini({ apiKey: KEY, maxRetries: 1, fetchImpl: async () => err(429, { message: 'Resource exhausted' }) });
+    await assert.rejects(always.json('p'), (e) => e.kind === 'limit' && /too many requests from this key\. Wait a minute/.test(e.message));
+    const down = createGemini({ apiKey: KEY, maxRetries: 1, fetchImpl: async () => err(500, { message: 'internal' }) });
+    await assert.rejects(down.json('p'), /having trouble right now \(error 500\)/);
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
+});
+
+test('plain errors say what to do, with Google\'s words as detail', async () => {
+  const cases = [
+    [err(400, { status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' }), 'key', /didn't accept this API key\. Check it in Settings/],
+    [err(403, { message: 'Permission denied' }), 'key', /didn't accept this API key/],
+    [err(400, { status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use.' }), 'region', /isn't available in this country or region/],
+    [err(404, { message: 'models/gemini-old is not found' }), 'model', /doesn't offer gemini-old to this key\. Pick another model in Settings/],
+    [err(400, { message: 'Invalid JSON payload' }), 'error', /couldn't answer that request \(error 400\)/],
+  ];
+  for (const [res, kind, re] of cases) {
+    const g = createGemini({ apiKey: KEY, model: 'gemini-old', fetchImpl: async () => res });
+    await assert.rejects(g.json('p'), (e) => e.kind === kind && re.test(e.message) && e.detail.length > 0, kind);
+  }
+  const offline = createGemini({ apiKey: KEY, fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
+  await assert.rejects(offline.json('p'), (e) => e.kind === 'network' && /Couldn't reach Gemini/.test(e.message) && e.detail === 'Failed to fetch');
+});
+
+test('a request that never answers times out', async () => {
+  const hang = (_u, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  const timings = [];
+  const g = createGemini({ apiKey: KEY, timeoutMs: 30, fetchImpl: hang, onTiming: (t) => timings.push(t) });
+  await assert.rejects(g.json('p'), (e) => e.status === 'timeout' && /didn't answer within 0 seconds/.test(e.message));
+  assert.equal(timings[0].outcome, 'timeout');
+  assert.equal(timings[0].model, DEFAULT_MODEL);
+});
+
+test('answers: cut short, blocked, empty, fenced, not JSON', async () => {
+  const one = (res, opts = {}) => createGemini({ apiKey: KEY, maxRetries: 0, fetchImpl: async () => res(), ...opts }).json('p');
+  await assert.rejects(one(() => reply('{"a":', { finishReason: 'MAX_TOKENS' })), (e) => e.kind === 'length' && /ran out of room/.test(e.message));
+  await assert.rejects(one(() => new Response(JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }))), /wouldn't answer that \(SAFETY\)/);
+  await assert.rejects(one(() => reply('')), (e) => e.kind === 'empty');
+  await assert.rejects(one(() => reply('sorry, no')), (e) => e.kind === 'json' && e.detail === 'sorry, no');
+  assert.deepEqual(await one(() => reply('```json\n{"a":1}\n```')), { a: 1 });
+  // Thought summaries are not part of the answer.
+  assert.deepEqual(await one(() => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ thought: true, text: 'hmm' }, { text: '{"a":2}' }] } }] }))), { a: 2 });
+  // An unreadable answer is asked for again while retries are left.
+  let n = 0;
+  assert.deepEqual(await createGemini({ apiKey: KEY, fetchImpl: async () => (++n === 1 ? reply('nope') : ok()) }).json('p'), { ok: true });
+  assert.deepEqual(parseJson('Here you go: {"x": [1]} done'), { x: [1] });
+});
+
+test('helpers: waits, reset time, masking', () => {
   assert.equal(retryDelayMs({ error: { details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '42s' }] } }), 42_000);
   assert.equal(retryDelayMs({}, new Headers({ 'retry-after': '3' })), 3000);
   assert.equal(waitText(14_389_000), 'about 4 hours');
   assert.equal(waitText(20 * 60_000), 'about 20 minutes');
   assert.equal(waitText(10_000), 'about 1 minute');
+  // 2026-12-25 20:00 UTC is noon in Los Angeles: 12 hours to midnight.
+  assert.equal(msUntilMidnightPacific(new Date('2026-12-25T20:00:00Z')), 12 * 3600_000);
+  // A daily limit with no wait given resets at midnight Pacific.
+  const e = explainError(429, { error: { message: 'Quota exceeded: GenerateRequestsPerDayPerProjectPerModel' } }, 'm', { now: Date.parse('2026-12-25T20:00:00Z') });
+  assert.equal(e.kind, 'daily');
+  assert.match(e.message, /resets in about 12 hours/);
+  assert.equal(maskKey(KEY), `AIza…${KEY.slice(-4)}`);
+  assert.equal(maskKey(''), '');
 });
 
-// A streamed answer: Server-Sent Events, delivered in arbitrary pieces.
-const sse = (events, { pause = 0 } = {}) => {
-  const text = events.map((e) => `data: ${JSON.stringify(e)}\r\n\r\n`).join('');
-  const bytes = new TextEncoder().encode(text);
-  return new Response(new ReadableStream({
-    async start(ctrl) {
-      for (let i = 0; i < bytes.length; i += 37) { // split mid-event on purpose
-        ctrl.enqueue(bytes.slice(i, i + 37));
-        if (pause) await new Promise((r) => setTimeout(r, pause));
-      }
-      ctrl.close();
-    },
-  }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+test('one key for all three apps, moved from where each app kept its own', () => {
+  // Rock ID's old key wins over nothing; it is copied, so an app not yet
+  // updated still finds its own.
+  let m = fakeStorage({ 'rockid.apiKey': KEY });
+  assert.equal(loadKey(), KEY);
+  assert.equal(m.get('gemini.apiKey'), KEY);
+  assert.equal(m.get('rockid.apiKey'), KEY);
+  // DinnerCart kept it inside its settings; Addonaut under af_key.
+  m = fakeStorage({ 'dinnercart.settings': JSON.stringify({ relayPassword: 'p', geminiKey: KEY }) });
+  assert.equal(loadKey(), KEY);
+  m = fakeStorage({ af_key: 'sk-ant-old' });
+  assert.equal(loadKey(), '', "an Anthropic key left in Addonaut isn't a Gemini key");
+  // Forget clears the shared key and every old copy, so none comes back.
+  m = fakeStorage({ 'gemini.apiKey': KEY, 'rockid.apiKey': KEY, af_key: KEY, 'dinnercart.settings': JSON.stringify({ relayPassword: 'p', geminiKey: KEY }) });
+  forgetKey();
+  assert.equal(loadKey(), '');
+  assert.deepEqual(JSON.parse(m.get('dinnercart.settings')), { relayPassword: 'p' }, "DinnerCart's other settings stay");
+  assert.ok(!m.has('rockid.apiKey') && !m.has('af_key'));
+  saveKey(`  ${KEY}  `);
+  assert.equal(m.get('gemini.apiKey'), KEY, 'trimmed');
+  saveKey('');
+  assert.ok(!m.has('gemini.apiKey'), 'saving an empty key forgets it');
+});
+
+test('each app keeps its own model; the old strong/light settings are cleared', () => {
+  const m = fakeStorage({ 'rockid.modelOverride': 'gemini-3.5-flash-lite', af_model: 'gemini-3.8-flash', 'dinnercart.strongPausedUntil': '9' });
+  assert.equal(loadModel('rockid'), DEFAULT_MODEL);
+  assert.ok(!m.has('rockid.modelOverride'));
+  assert.ok(m.has('af_model'), "another app's old setting is that app's to clear");
+  saveModel('rockid', 'gemini-9-flash');
+  assert.equal(loadModel('rockid'), 'gemini-9-flash');
+  assert.equal(loadModel('addonaut'), DEFAULT_MODEL);
+  assert.ok(!m.has('af_model'));
+  saveModel('rockid', DEFAULT_MODEL);
+  assert.ok(!m.has('rockid.geminiModel'), 'the default is stored as nothing, so it follows the default');
+  loadModel('dinnercart');
+  assert.ok(!m.has('dinnercart.strongPausedUntil'));
+});
+
+const LIST = {
+  models: [
+    { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash-preview', displayName: 'Gemini 3.8 Flash Preview', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-flash-lite-latest', displayName: 'Gemini Flash-Lite Latest', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+    { name: 'models/gemini-3.5-flash-image', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemma-3-4b', supportedGenerationMethods: ['generateContent'] },
+  ],
 };
-const textChunk = (text) => ({ candidates: [{ content: { parts: [{ text }] } }] });
 
-test('streams: thoughts then text, stages reported, answer joined, timing recorded', async () => {
-  const seen = [];
-  const timings = [];
-  const stages = [];
-  const fetchImpl = async (url, init) => {
-    seen.push({ url, body: JSON.parse(init.body) });
-    return sse([
-      { candidates: [{ content: { parts: [{ text: 'Planning queries', thought: true }] } }] },
-      textChunk('{"queries": ["sweet potato'),
-      textChunk(' chili", "black bean chili"]}'),
-      { candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] },
-    ]);
+test('listModels: aliases, then stable newest first, then previews; no special-purpose models', async () => {
+  let pages = 0;
+  const fetchImpl = async (url) => {
+    pages++;
+    return new Response(JSON.stringify(url.includes('pageToken') ? { models: [{ name: 'models/gemini-4-pro', supportedGenerationMethods: ['generateContent'] }] } : { ...LIST, nextPageToken: 't' }));
   };
-  const g = createGemini({ apiKey: 'k', model: 'm', fetchImpl, onTiming: (t) => timings.push(t) });
-  const out = await g.json('p', {}, { stream: true, onStage: (s) => stages.push(s) });
-  assert.deepEqual(out, { queries: ['sweet potato chili', 'black bean chili'] }, 'thought text left out');
-  assert.match(seen[0].url, /\/models\/m:streamGenerateContent\?alt=sse$/);
-  assert.equal(seen[0].body.generationConfig.thinkingConfig, undefined, 'no thinking settings: they slowed the light model down');
-  assert.deepEqual(stages, ['thinking', 'writing']);
-  assert.equal(timings.length, 1);
-  assert.equal(timings[0].model, 'm');
-  assert.equal(timings[0].outcome, 'ok');
-  assert.ok(timings[0].firstMs != null && timings[0].firstMs <= timings[0].totalMs);
+  const ids = (await listModels({ apiKey: KEY, fetchImpl })).map((x) => x.id);
+  assert.equal(pages, 2, 'follows the next page');
+  assert.deepEqual(ids, ['gemini-flash-lite-latest', 'gemini-4-pro', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash-preview']);
+  await assert.rejects(listModels({ apiKey: 'bad', fetchImpl: async () => err(400, { message: 'API key not valid.' }) }), (e) => e.kind === 'key');
 });
 
-test('no first piece within the start limit: strong drops to light; Match-style calls can opt out', async () => {
-  const { sw, changes } = switchLog();
-  const timings = [];
-  // Strong: accepted (headers), then silence.
-  const silent = (init) => new Response(new ReadableStream({ start(ctrl) { init.signal.addEventListener('abort', () => ctrl.error(new DOMException('aborted', 'AbortError'))); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
-  const fetchImpl = async (url, init) => (modelOf(url) === 'strong-m' ? silent(init) : sse([textChunk('{"ok":true}')]));
-  const g = createGemini({ apiKey: 'k', model: sw, fetchImpl, onTiming: (t) => timings.push(t) });
-  const started = Date.now();
-  assert.deepEqual(await g.json('p', {}, { startTimeoutMs: 40, timeoutMs: 5000 }), { ok: true });
-  assert.ok(Date.now() - started < 1000, 'gave up on the start limit, not the 5 s one');
-  assert.deepEqual(changes.map((c) => c[2]), ['slow']);
-  assert.deepEqual(timings.map((t) => [t.model, t.outcome]), [['strong-m', 'no-start'], ['light-m', 'ok']]);
+test('Test: the key (free), then one request, each a line with Google\'s words when it fails', async () => {
+  const fetchImpl = async (url) => (url.includes(':generateContent') ? ok() : new Response(JSON.stringify(LIST)));
+  const lines = await testGemini({ apiKey: KEY, fetchImpl });
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines.map((l) => l.ok), [true, true]);
+  assert.match(lines[0].text, /^Key accepted: 4 models available to it\.$/);
+  assert.match(lines[1].text, /^gemini-flash-lite-latest answered in \d+\.\d s\.$/);
 
-  // A slow starter is fine when the call opts out of the start limit.
-  const slowStart = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async () => { await new Promise((r) => setTimeout(r, 80)); return sse([textChunk('{"ok":true}')]); } });
-  assert.deepEqual(await slowStart.json('p', {}, { startTimeoutMs: null, timeoutMs: 2000 }), { ok: true });
-  // And a stream that starts but never finishes hits the overall limit.
-  const neverDone = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async (_u, init) => silent(init) });
-  await assert.rejects(neverDone.json('p', {}, { startTimeoutMs: null, timeoutMs: 60 }), /didn't finish within 0 seconds/);
+  const missing = await testGemini({ apiKey: KEY, model: 'gemini-old', fetchImpl: async (url) => (url.includes(':generateContent') ? err(404, { message: 'not found' }) : new Response(JSON.stringify(LIST))) });
+  assert.deepEqual(missing.map((l) => l.ok), [true, false, false]);
+  assert.match(missing[1].text, /gemini-old isn't in this key's list/);
+  assert.match(missing[2].detail, /404: not found/);
+
+  const bad = await testGemini({ apiKey: 'bad', fetchImpl: async () => err(400, { message: 'API key not valid.' }) });
+  assert.equal(bad.length, 1, "a refused key stops there: no request is spent");
+  assert.match(bad[0].text, /didn't accept this API key/);
+  assert.deepEqual(await testGemini({ apiKey: '' }), [{ ok: false, text: 'No Gemini key saved yet.' }]);
 });
 
-test('an error inside the stream counts like any other (a daily limit here)', async () => {
-  const { sw, changes } = switchLog();
-  const inStream = createGemini({ apiKey: 'k', model: sw, fetchImpl: async (url) => (modelOf(url) === 'strong-m'
-    ? sse([{ error: { code: 429, message: 'Quota exceeded for metric: free_tier_requests', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '3600s' }] } }])
-    : sse([textChunk('{"ok":true}')])) });
-  assert.deepEqual(await inStream.json('p', {}), { ok: true });
-  assert.equal(changes[0][2], 'limit');
-  assert.ok(changes[0][3] > Date.now() + 3_500_000, 'daily limit remembered');
-});
-
-test('summarizeTimings: per model, typical and slowest, trouble counted', async () => {
-  const { summarizeTimings } = await import('../web/js/gemini.js');
-  const rs = [
-    { model: 's', firstMs: 1000, totalMs: 6000, outcome: 'ok' },
-    { model: 's', firstMs: 3000, totalMs: 9000, outcome: 'ok' },
-    { model: 's', firstMs: null, totalMs: 5000, outcome: 'no-start' },
-    { model: 'l', firstMs: 400, totalMs: 1200, outcome: 'ok' },
-    { model: 'l', firstMs: null, totalMs: 100, outcome: 'limit' },
-  ];
-  const [s, l] = summarizeTimings(rs);
-  assert.deepEqual(s, { model: 's', count: 3, firstTypical: 1000, firstSlowest: 3000, doneTypical: 6000, doneSlowest: 9000, noStart: 1, tooSlow: 0, limit: 0 });
-  assert.equal(l.limit, 1);
-  assert.equal(l.doneTypical, 1200);
-});
-
-test('one gate: 30 s to show a sign of life, a minute in all; a long answer that has started may run past the first', async () => {
-  const { START_TIMEOUT_MS, TIMEOUT_MS } = await import('../web/js/gemini.js');
-  assert.equal(START_TIMEOUT_MS, 30_000);
-  assert.equal(TIMEOUT_MS, 60_000);
-  // Starts at once, then keeps writing for longer than the start limit.
-  const slowWriter = async () => {
-    const enc = new TextEncoder();
-    const piece = (t) => enc.encode(`data: ${JSON.stringify(textChunk(t))}\r\n\r\n`);
-    return new Response(new ReadableStream({
-      async start(ctrl) {
-        ctrl.enqueue(piece('{"ok":'));
-        await new Promise((r) => setTimeout(r, 120));
-        ctrl.enqueue(piece('true}'));
-        ctrl.close();
-      },
-    }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
-  };
-  const g = createGemini({ apiKey: 'k', model: 'm', fetchImpl: slowWriter });
-  assert.deepEqual(await g.json('p', {}, { startTimeoutMs: 40, timeoutMs: 1000 }), { ok: true });
-});
-
-test('regular requests by default; stream: true streams', async () => {
-  const urls = [];
-  const g = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async (url) => { urls.push(url); return ok(); } });
-  assert.deepEqual(await g.json('p', {}), { ok: true });
-  assert.match(urls[0], /\/models\/m:generateContent$/);
-  await g.json('p', {}, { stream: true });
-  assert.match(urls[1], /\/models\/m:streamGenerateContent\?alt=sse$/);
-});
-
-test('listModels and pickTestModels: numbered Flash-Lite versions first, no previews or special models', async () => {
-  const { listModels, pickTestModels } = await import('../web/js/gemini.js');
-  let seenUrl;
-  const models = await listModels({ apiKey: 'k', fetchImpl: async (url, init) => {
-    seenUrl = url;
-    assert.equal(init.headers['x-goog-api-key'], 'k');
-    return new Response(JSON.stringify({ models: [
-      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-3.8-flash-lite', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-2.0-flash-lite-001', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-flash-lite-latest', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-3.9-flash-lite-preview', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-2.5-flash-image', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
-    ] }), { status: 200 });
-  } });
-  assert.match(seenUrl, /\/v1beta\/models\?pageSize=1000$/);
-  assert.ok(!models.includes('text-embedding-004'), 'only models that can answer');
-  assert.deepEqual(pickTestModels(models), ['gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite-001']);
-  assert.deepEqual(pickTestModels(['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'], 3), ['gemini-2.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+test('setup links: #setup= and URL-safe base64 JSON, empty fields left out', () => {
+  const link = makeSetupLink('https://example.github.io/RockID/', { g: KEY, m: '' });
+  assert.ok(link.startsWith('https://example.github.io/RockID/#setup='));
+  assert.doesNotMatch(link.split('#setup=')[1], /[+/=]/);
+  assert.deepEqual(readSetupLink(new URL(link).hash), { g: KEY });
+  assert.equal(readSetupLink('#find'), null);
+  assert.equal(readSetupLink('#setup=%%%'), null);
 });

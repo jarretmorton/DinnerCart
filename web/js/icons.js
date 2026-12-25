@@ -21,10 +21,6 @@ const PATHS = {
   happy: '<path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 9l.01 0"/><path d="M15 9l.01 0"/><path d="M8 13a4 4 0 1 0 8 0h-8"/>',
   meh: '<path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 10l.01 0"/><path d="M15 10l.01 0"/><path d="M9 15l6 0"/>',
   sad: '<path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 10l.01 0"/><path d="M15 10l.01 0"/><path d="M9.5 15.25a3.5 3.5 0 0 1 5 0"/>',
-  // Model toggle: Strong (anvil) and Light (feather).
-  anvil: '<path d="M8 5.5h13v4h-4.6l-.9 3.8 2.8 2.6v3.6H6.7v-3.6l2.8-2.6-.9-3.8C5.8 9.5 3.6 8.6 2.5 6.6 4 5.9 5.8 5.5 8 5.5z"/>',
-  // Feather from Tabler Icons (MIT License, (c) 2020-2024 Paweł Kuna, https://tabler.io/icons).
-  feather: '<path d="M4 20l10 -10m0 -5v5h5m-9 -1v5h5m-9 -1v5h5m-5 -5l4 -4l4 -4"/><path d="M19 10c.638 -.636 1 -1.515 1 -2.486a3.515 3.515 0 0 0 -3.517 -3.514c-.97 0 -1.847 .367 -2.483 1m-3 13l4 -4l4 -4"/>',
   // Compass (New: something different).
   compass: '<circle cx="12" cy="12" r="8.5"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>',
   // Twinkle (Suggest).

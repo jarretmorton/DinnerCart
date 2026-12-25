@@ -1,7 +1,7 @@
 // DinnerCart UI controller. Plain DOM; views are re-rendered from `state`.
 import { generateCook } from './cook.js';
 import { NoStepsError, createCookView } from './cook-view.js';
-import { DEFAULT_MODEL, LIGHT_MODEL, START_TIMEOUT_MS, createGemini, createModelSwitch, listModels, pickTestModels, summarizeTimings, waitText } from './gemini.js';
+import { createGemini, forgetHere, loadKey as loadSharedKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
 import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
@@ -31,6 +31,9 @@ const fmLinks = () => `<div class="fm-links">${extLink(FM_CART_URL, 'Fred Meyer 
 const linksBar = () => `<div class="card sendbar">${fmLinks()}</div>`;
 
 let settings = storage.loadSettings();
+// Moves a key saved before it was shared into the shared place, before
+// anything rewrites the settings it was kept in.
+loadSharedKey('dinnercart');
 let prefs = storage.loadPrefs();
 const state = { criteria: null, results: null, selected: [], cart: null, ...storage.loadState() };
 let library = null;
@@ -39,38 +42,14 @@ let busy = false;
 const persist = () => storage.saveState({ criteria: state.criteria, results: state.results, selected: state.selected, cart: state.cart });
 // The deploy builds in this repo's relay URL; Settings can override it.
 const relayUrl = () => settings.relayUrl || DEFAULT_RELAY_URL;
-const configured = () => Boolean(relayUrl() && settings.relayPassword && settings.geminiKey);
+// The Gemini key is shared with Rock ID and Addonaut (see gemini.js), unless
+// DinnerCart has forgotten it (Forget config).
+const loadKey = () => loadSharedKey('dinnercart');
+const configured = () => Boolean(relayUrl() && settings.relayPassword && loadKey());
 const relay = () => createRelay({ url: relayUrl(), password: settings.relayPassword });
-// Each visit starts on the strong model and drops to the light one when the
-// strong one hits its limit, doesn't answer in time or is overloaded (until
-// reload), or when switched in Settings. When it's the free daily limit, every
-// visit starts on Light until the limit resets.
-const strongPaused = () => storage.loadStrongPausedUntil() > Date.now();
-const newModelSwitch = (onChange) => createModelSwitch({
-  initial: strongPaused() ? 'light' : 'strong',
-  onChange: (tier, model, reason, until) => {
-    if (until) storage.saveStrongPausedUntil(until);
-    if (reason === 'manual' && tier === 'strong') storage.saveStrongPausedUntil(0); // trying it again by hand
-    onChange(tier, model, reason, until);
-  },
-});
-const modelSwitch = newModelSwitch((_tier, _model, reason, until) => {
-  renderModelToggle();
-  const why = {
-    limit: until
-      ? `The Strong model's free daily limit is used up. Using Light until it resets, in ${waitText(until - Date.now())}.`
-      : 'Gemini limit reached. Switched to the Light model until you reload.',
-    slow: "The Strong model didn't answer in time. Switched to Light until you reload.",
-    busy: 'The Strong model is overloaded. Switched to Light until you reload.',
-  }[reason];
-  if (why) toast(why);
-});
-function renderModelToggle() {
-  document.querySelectorAll('[name=modelTier]').forEach((r) => { r.checked = r.value === modelSwitch.tier; });
-}
-// Every request's timing is kept on this device for "Check setup".
-const newGemini = (model) => createGemini({ apiKey: settings.geminiKey, model, onTiming: storage.addGeminiTiming });
-const gemini = () => newGemini(modelSwitch);
+// Flash-Lite unless another model was picked in Settings (Advanced). Every
+// request's timing is kept on this device for "Check setup".
+const gemini = () => createGemini({ apiKey: loadKey(), model: loadModel('dinnercart'), onTiming: storage.addGeminiTiming });
 
 // ---------------------------------------------------------------- helpers
 
@@ -1027,10 +1006,7 @@ async function loadCook(recipe, { fresh = false } = {}) {
       instructions = fresh?.instructions || [];
     }
     if (!instructions.length) throw new NoStepsError();
-    // The strong model for Cook even when the rest is on Light (accuracy
-    // matters more than speed); light only while Strong's daily limit is used
-    // up, or if Strong fails on this one.
-    cook = await generateCook(newGemini(newModelSwitch(() => {})), recipe, instructions);
+    cook = await generateCook(gemini(), recipe, instructions);
     storage.saveCook(recipe.url, cook);
   }
   if (saved) {
@@ -1047,7 +1023,8 @@ function renderSettings() {
   const form = $('#settings-form');
   // "This device" stays closed once set up; until then it's what Settings is for.
   if (!configured()) $('#device-settings').open = true;
-  for (const k of ['relayUrl', 'relayPassword', 'geminiKey']) form.elements[k].value = settings[k] || '';
+  for (const k of ['relayUrl', 'relayPassword']) form.elements[k].value = settings[k] || '';
+  geminiSettings.refresh();
   if (DEFAULT_RELAY_URL) form.elements.relayUrl.placeholder = DEFAULT_RELAY_URL;
   $('#relay-url-hint').hidden = !DEFAULT_RELAY_URL;
   const pf = $('#prefs-form');
@@ -1187,21 +1164,20 @@ async function diagnose() {
     rows.push(line(false, `Relay: ${err.message}`));
   }
   try {
-    const r = await gemini().json(...OK_TEST);
+    const g = gemini();
+    const r = await g.json(...OK_TEST);
     const t = storage.loadGeminiTimings().at(-1);
-    rows.push(line(r.ok === true, `Gemini (${modelSwitch.model}) responding${t ? `: first reply ${seconds(t.firstMs)}, done ${seconds(t.totalMs)}` : ''}.`));
+    rows.push(line(r.ok === true, `Gemini (${g.model}) responding${t ? ` in ${seconds(t.totalMs)}` : ''}.`));
   } catch (err) {
     rows.push(line(false, `Gemini: ${err.message}`));
   }
   // How fast Gemini has really been on this device, per model.
   for (const t of summarizeTimings(storage.loadGeminiTimings())) {
-    const name = { [DEFAULT_MODEL]: 'Strong', [LIGHT_MODEL]: 'Light' }[t.model] || t.model;
     const trouble = [
-      t.noStart && `${t.noStart} didn't start within ${seconds(START_TIMEOUT_MS)}`,
-      t.tooSlow && `${t.tooSlow} didn't finish in time`,
+      t.timeout && `${t.timeout} didn't answer in time`,
       t.limit && `${t.limit} hit a limit`,
     ].filter(Boolean);
-    rows.push(line(!t.noStart && !t.tooSlow, `${name} model, last ${plural(t.count, 'request')} on this device: first reply typically ${seconds(t.firstTypical)} (slowest ${seconds(t.firstSlowest)}), done typically ${seconds(t.doneTypical)} (slowest ${seconds(t.doneSlowest)})${trouble.length ? `; ${trouble.join(', ')}` : ''}.`));
+    rows.push(line(!t.timeout, `${t.model}, last ${plural(t.count, 'request')} on this device: done typically in ${seconds(t.doneTypical)} (slowest ${seconds(t.doneSlowest)})${trouble.length ? `; ${trouble.join(', ')}` : ''}.`));
   }
   // A real product search, through the relay.
   try {
@@ -1217,63 +1193,57 @@ async function diagnose() {
   $('#diagnose-btn').classList.add('on');
 }
 
-// "Test Gemini speed" (separate from Check setup, since it's slow): the
-// current model streamed and as a regular request, and the same one-line
-// test on a few other models side by side, to see whether streaming or the
-// model is what's slow. Uses one request of each model's daily allowance.
-async function testGeminiSpeed() {
-  const out = $('#gemini-tests');
-  out.innerHTML = '<li>Testing… this can take a minute or two.</li>';
-  const timed = async (fn) => {
-    const started = Date.now();
-    try {
-      await fn();
-      return seconds(Date.now() - started);
-    } catch (err) {
-      return `failed (${err.status === 429 ? 'limit reached' : err.status === 'timeout' ? 'no answer in time' : `error ${err.status}`})`;
-    }
+// Per model, how long the recent requests on this device took, and how many
+// ran out of time or hit a limit.
+function summarizeTimings(records = []) {
+  const median = (xs) => {
+    const sorted = [...xs].sort((x, y) => x - y);
+    return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;
   };
-  const model = modelSwitch.model;
-  // The current model one way then the other; the other models meanwhile.
-  const current = (async () => {
-    const streamed = await timed(() => gemini().json(...OK_TEST, { stream: true }));
-    const regular = await timed(() => gemini().json(...OK_TEST));
-    return line(true, `${model}: streamed ${streamed}, regular request ${regular}.`);
-  })();
-  // Up to three other models. One Gemini lists but won't answer from (404,
-  // "no longer available") is remembered and skipped, and the next in line
-  // takes its place.
-  const others = (async () => {
-    try {
-      const retired = new Set(storage.loadRetiredModels());
-      const queue = pickTestModels(await listModels({ apiKey: settings.geminiKey }), Infinity).filter((n) => n !== model && !retired.has(n));
-      const results = [];
-      while (results.length < 3 && queue.length) {
-        const batch = queue.splice(0, 3 - results.length);
-        const tried = await Promise.all(batch.map(async (name) => {
-          const started = Date.now();
-          try {
-            await createGemini({ apiKey: settings.geminiKey, model: name }).json(...OK_TEST);
-            return `${name} ${seconds(Date.now() - started)}`;
-          } catch (err) {
-            if (err.status === 404) {
-              storage.addRetiredModel(name);
-              return null;
-            }
-            return `${name} failed (${err.status === 429 ? 'limit reached' : err.status === 'timeout' ? 'no answer in time' : `error ${err.status}`})`;
-          }
-        }));
-        results.push(...tried.filter(Boolean));
-      }
-      if (!results.length) return line(false, 'Other models: none found to try.');
-      return line(true, `Other models: ${results.join(' · ')}.`);
-    } catch (err) {
-      return line(false, `Other models: couldn't list them (${err.message}).`);
-    }
-  })();
-  out.innerHTML = (await Promise.all([current, others])).join('');
-  $('#gemini-test-btn').classList.add('on');
+  const byModel = new Map();
+  for (const r of records) {
+    if (!byModel.has(r.model)) byModel.set(r.model, []);
+    byModel.get(r.model).push(r);
+  }
+  return [...byModel].map(([model, rs]) => {
+    const done = rs.filter((r) => r.outcome === 'ok').map((r) => r.totalMs);
+    return {
+      model,
+      count: rs.length,
+      doneTypical: median(done),
+      doneSlowest: done.length ? Math.max(...done) : null,
+      timeout: rs.filter((r) => r.outcome === 'timeout' || r.outcome === 'too-slow' || r.outcome === 'no-start').length,
+      limit: rs.filter((r) => r.outcome === 'limit').length,
+    };
+  });
 }
+
+// Settings → Gemini: built by gemini.js, the same block as in Rock ID and
+// Addonaut. Its setup link also sets up the household's relay.
+const geminiSettings = mountSettings($('#gemini-settings'), {
+  app: 'dinnercart',
+  appName: 'DinnerCart',
+  cls: {
+    section: 'gemini-block', heading: 'gemini-head', intro: 'hint', steps: 'hint steps', label: 'field-label',
+    status: 'key-status', hint: 'hint', row: 'actions', get: 'go', go: 'go', save: 'save', drop: 'drop',
+    quiet: '', confirm: 'confirm-box', message: 'key-message', check: 'inline-check', results: 'diagnostics', details: 'advanced',
+  },
+  setupLink: {
+    needsKey: false,
+    note: 'Copy link copies a link that sets up DinnerCart on another phone in your household: the relay, its password and your Gemini key. Send it only to people in your household.',
+    make: () => {
+      if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
+      return makeSetupLink(`${location.origin}${location.pathname}`, {
+        relayUrl: settings.relayUrl,
+        relayPassword: settings.relayPassword,
+        geminiKey: loadKey(),
+      });
+    },
+  },
+  // A tapped button goes solid at once (the click listener above); it stays
+  // solid only while what it did is still in effect.
+  settle: (b, done) => { if (!done) b.classList.remove('on'); },
+});
 
 async function findStores() {
   const zip = $('#zip').value.trim();
@@ -1422,8 +1392,6 @@ document.addEventListener('change', (e) => {
     s.servings = Math.max(1, Number(el.value) || 1);
     persist();
     renderShoppingList();
-  } else if (el.name === 'modelTier') {
-    modelSwitch.set(el.value);
   } else if (el.name === 'store') {
     const store = JSON.parse(el.dataset.store);
     guarded(null, async () => {
@@ -1447,7 +1415,6 @@ $('#zip-btn').addEventListener('click', async () => {
   if ($('#store-list').textContent === 'Searching…') $('#store-list').innerHTML = '';
 });
 $('#diagnose-btn').addEventListener('click', diagnose);
-$('#gemini-test-btn').addEventListener('click', testGeminiSpeed);
 $('#kroger-connect').addEventListener('click', async () => {
   if (!await guarded(null, () => connectKroger())) $('#kroger-connect').classList.remove('on');
 });
@@ -1463,11 +1430,12 @@ $('#kroger-disconnect').addEventListener('click', async () => {
 // Sign out of this phone only; the household's data on the relay stays.
 $('#sign-out-btn').addEventListener('click', async () => {
   await painted();
-  if (!confirm('Sign out on this phone? It forgets the relay password, Gemini key and this phone\'s searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household.')) {
+  if (!confirm(`Sign out on this phone? It forgets the relay password, the Gemini key and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. Your other local web apps keep the Gemini key.`)) {
     $('#sign-out-btn').classList.remove('on');
     return;
   }
   storage.clearDevice();
+  forgetHere('dinnercart'); // only DinnerCart's: the other apps keep the key
   // A fresh start, so nothing signed-in lingers in memory; opens on Settings.
   history.replaceState(null, '', `${location.pathname}#settings`);
   location.reload();
@@ -1481,7 +1449,6 @@ $('#settings-form').addEventListener('submit', async (e) => {
   settings = {
     relayUrl: ((u) => (u === DEFAULT_RELAY_URL ? '' : u))(f.relayUrl.value.trim().replace(/\/+$/, '')),
     relayPassword: f.relayPassword.value,
-    geminiKey: f.geminiKey.value.trim(),
   };
   storage.saveSettings(settings);
   toast('Saved on this device');
@@ -1494,7 +1461,7 @@ $('#settings-form').addEventListener('submit', async (e) => {
 // An app added to the home screen keeps its own storage and has no address
 // bar to open a setup link in, so the link can be pasted here instead.
 $('#paste-setup-btn').addEventListener('click', async () => {
-  const text = (prompt('Paste the setup link (Settings → Share setup link, on a phone that\'s set up):') || '').trim();
+  const text = (prompt('Paste the setup link (Settings → Copy setup link, on a phone that\'s set up):') || '').trim();
   if (!text) return;
   const hash = text.slice(Math.max(0, text.indexOf('#')));
   if (!readSetupLink(hash)) return toast("That isn't a DinnerCart setup link.", 'error');
@@ -1505,25 +1472,6 @@ $('#paste-setup-btn').addEventListener('click', async () => {
   renderSettings();
   route();
 });
-
-$('#share-setup-btn').addEventListener('click', () => guarded(null, async () => {
-  if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
-  const link = makeSetupLink(`${location.origin}${location.pathname}`, {
-    relayUrl: settings.relayUrl,
-    relayPassword: settings.relayPassword,
-    geminiKey: $('#share-gemini').checked ? settings.geminiKey : '',
-  });
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: 'DinnerCart setup', url: link });
-    } catch (err) {
-      if (err.name !== 'AbortError') throw err;
-    }
-    return;
-  }
-  await navigator.clipboard.writeText(link);
-  toast('Setup link copied. Open it on the other phone.');
-}).then(() => $('#share-setup-btn').classList.remove('on')));
 
 $('#prefs-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1551,18 +1499,20 @@ $('#prefs-form').addEventListener('submit', (e) => {
 
 // ---------------------------------------------------------------- start
 
-// Opened from a "Share setup link" link: save its settings on this device.
+// Opened from a "Copy setup link" link: save its settings on this device.
 function applySetupLink(hash = location.hash) {
   const fromLink = readSetupLink(hash);
   if (!fromLink) return;
   const differs = settings.relayPassword && (settings.relayPassword !== fromLink.relayPassword || (settings.relayUrl || '') !== (fromLink.relayUrl || ''));
   if (!differs || confirm('Replace the DinnerCart settings on this device with the ones from this link?')) {
-    settings = { ...settings, ...fromLink, relayUrl: fromLink.relayUrl || '' };
+    const { geminiKey, ...relaySettings } = fromLink;
+    settings = { ...settings, ...relaySettings, relayUrl: fromLink.relayUrl || '' };
     storage.saveSettings(settings);
+    if (geminiKey) saveKey(geminiKey, 'dinnercart');
   }
-  const done = Boolean(settings.geminiKey);
+  const done = Boolean(loadKey());
   history.replaceState(null, '', `${location.pathname}${location.search}${done ? '#find' : '#settings'}`);
-  toast(done ? 'This device is set up.' : 'Almost done: add your Gemini key and press Save.');
+  toast(done ? 'This device is set up.' : 'Almost done: add your Gemini key and tap Save key.');
 }
 
 // Opening the app starts on Search (a home-screen app can come back on
@@ -1614,7 +1564,6 @@ window.dcImageFallback = (img) => {
   div.innerHTML = icon('bowl');
   img.replaceWith(div);
 };
-renderModelToggle();
 applySearchDefaults();
 $('#criteria').addEventListener('change', () => { findFormTouched = true; });
 
@@ -1643,7 +1592,7 @@ async function refreshDailyIdeas() {
       await savePrefsRemote({ dailyIdeas });
       return;
     }
-    const fresh = await generateIdeas(newGemini(LIGHT_MODEL), { liked: library || [] });
+    const fresh = await generateIdeas(gemini(), { liked: library || [] });
     if (!fresh) return;
     use({ date: today, ideas: fresh });
     await savePrefsRemote({ dailyIdeas: dailyIdeas });
