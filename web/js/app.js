@@ -43,7 +43,7 @@ const configured = () => Boolean(relayUrl() && settings.relayPassword && setting
 const relay = () => createRelay({ url: relayUrl(), password: settings.relayPassword });
 // Each visit starts on the strong model and drops to the light one when the
 // strong one hits its limit, doesn't answer in time or is overloaded (until
-// reload), or when switched in Config. When it's the free daily limit, every
+// reload), or when switched in Settings. When it's the free daily limit, every
 // visit starts on Light until the limit resets.
 const strongPaused = () => storage.loadStrongPausedUntil() > Date.now();
 const newModelSwitch = (onChange) => createModelSwitch({
@@ -118,7 +118,7 @@ async function guarded(statusEl, fn) {
 // Green (go), lemon (save) and red (drop) buttons go solid the moment they're tapped.
 // syncButtons() then settles the ones backed by state to what's true (picked,
 // saved, steps written, list matched or sent), so a cancel or a failure turns
-// them back to an outline. Config buttons settle where they're handled.
+// them back to an outline. Settings buttons settle where they're handled.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button.go, button.save, button.drop');
   if (b && !b.disabled) b.classList.add('on');
@@ -325,7 +325,7 @@ async function runSearch(event) {
   event.preventDefault();
   const status = $('#find-status');
   if (!configured()) {
-    toast('Finish Config first (relay URL, password, Gemini key).', 'error');
+    toast('Finish Settings first (relay URL, password, Gemini key).', 'error');
     location.hash = 'settings';
     return syncButtons();
   }
@@ -333,7 +333,7 @@ async function runSearch(event) {
   const mode = { 'suggest-btn': 'recommend', 'new-btn': 'new' }[event.submitter?.id] || 'find';
   const recommend = mode !== 'find';
   markSearchMethod(mode);
-  // What to leave out, the pantry and the Easy limits come from Config.
+  // What to leave out, the pantry and the Easy limits come from Settings.
   const criteria = {
     ...readCriteria(event.target),
     exclude: prefs.leaveOut || [],
@@ -458,7 +458,7 @@ function renderCart() {
       <div class="actions" style="margin-top:12px">
         <button class="go" data-action="build-cart" ${state.selected.length ? '' : 'disabled'}>${cart ? 'Rebuild' : 'Match'} ingredients${storeName ? ` at ${h(storeName)}` : ''}</button>
       </div>
-      ${storeName ? '' : '<p class="notice" style="margin:12px 0 0">Choose your Fred Meyer store in <a href="#settings">Config</a> first.</p>'}
+      ${storeName ? '' : '<p class="notice" style="margin:12px 0 0">Choose your Fred Meyer store in <a href="#settings">Settings</a> first.</p>'}
     </div>`;
   renderShoppingList();
 }
@@ -544,7 +544,7 @@ async function buildCart() {
   if (!configured() || !prefs.store?.locationId) {
     syncButtons();
     location.hash = 'settings';
-    return toast(configured() ? 'Choose your Fred Meyer store first.' : 'Finish Config first.', 'error');
+    return toast(configured() ? 'Choose your Fred Meyer store first.' : 'Finish Settings first.', 'error');
   }
   await guarded(status, async () => {
     const recipes = state.selected.map((s) => ({ name: s.recipe.name, ingredients: s.recipe.ingredients || [], scale: scaleFor(s.recipe, s.servings) }));
@@ -637,7 +637,7 @@ function weekRecipes() {
 async function loadPlan() {
   const status = $('#plan-status');
   if (!configured()) {
-    setStatus(status, 'Set up the relay in Config to plan meals.', 'error');
+    setStatus(status, 'Set up the relay in Settings to plan meals.', 'error');
     return;
   }
   renderPlan();
@@ -908,7 +908,7 @@ document.addEventListener('pointercancel', () => endDrag(false));
 async function loadLibrary(force = false) {
   const status = $('#library-status');
   if (!configured()) {
-    setStatus(status, 'Set up the relay in Config to use your saved recipes.', 'error');
+    setStatus(status, 'Set up the relay in Settings to use your saved recipes.', 'error');
     return;
   }
   // A linked recipe may have been saved on the other phone since this was loaded.
@@ -1018,7 +1018,7 @@ async function loadCook(recipe, { fresh = false } = {}) {
   if (saved?.cook && !fresh) return saved.cook;
   let cook = fresh ? null : storage.loadCook(recipe.url);
   if (!cook) {
-    if (!configured()) throw new Error('finish Config first.');
+    if (!configured()) throw new Error('finish Settings first.');
     let { instructions } = recipe;
     if (!Array.isArray(instructions)) {
       // Pages read before Cook existed were cached without their steps: fetch again.
@@ -1045,7 +1045,7 @@ async function loadCook(recipe, { fresh = false } = {}) {
 
 function renderSettings() {
   const form = $('#settings-form');
-  // "This device" stays closed once set up; until then it's what Config is for.
+  // "This device" stays closed once set up; until then it's what Settings is for.
   if (!configured()) $('#device-settings').open = true;
   for (const k of ['relayUrl', 'relayPassword', 'geminiKey']) form.elements[k].value = settings[k] || '';
   if (DEFAULT_RELAY_URL) form.elements.relayUrl.placeholder = DEFAULT_RELAY_URL;
@@ -1468,7 +1468,7 @@ $('#sign-out-btn').addEventListener('click', async () => {
     return;
   }
   storage.clearDevice();
-  // A fresh start, so nothing signed-in lingers in memory; opens on Config.
+  // A fresh start, so nothing signed-in lingers in memory; opens on Settings.
   history.replaceState(null, '', `${location.pathname}#settings`);
   location.reload();
 });
@@ -1494,7 +1494,7 @@ $('#settings-form').addEventListener('submit', async (e) => {
 // An app added to the home screen keeps its own storage and has no address
 // bar to open a setup link in, so the link can be pasted here instead.
 $('#paste-setup-btn').addEventListener('click', async () => {
-  const text = (prompt('Paste the setup link (Config → Share setup link, on a phone that\'s set up):') || '').trim();
+  const text = (prompt('Paste the setup link (Settings → Share setup link, on a phone that\'s set up):') || '').trim();
   if (!text) return;
   const hash = text.slice(Math.max(0, text.indexOf('#')));
   if (!readSetupLink(hash)) return toast("That isn't a DinnerCart setup link.", 'error');
@@ -1566,11 +1566,11 @@ function applySetupLink(hash = location.hash) {
 }
 
 // Opening the app starts on Search (a home-screen app can come back on
-// whatever tab it was left on). A reload keeps its tab, except Config, which
+// whatever tab it was left on). A reload keeps its tab, except Settings, which
 // is somewhere to visit, not to come back to (an iPhone home-screen app can
 // reopen as a reload). The Fred Meyer login coming back, a setup link and
 // the boot check's retry keep their tab; until the app is set up it opens
-// on Config. A link to one recipe or day (openItemLink) comes before all this.
+// on Settings. A link to one recipe or day (openItemLink) comes before all this.
 function startOnSearch() {
   const nav = performance.getEntriesByType?.('navigation')[0]?.type;
   const params = new URLSearchParams(location.search);
@@ -1581,7 +1581,7 @@ function startOnSearch() {
 }
 
 // A home-screen app often isn't reloaded at all, just shown again: back
-// after a while on Config, go to Search too.
+// after a while on Settings, go to Search too.
 const RESUME_TO_SEARCH_MS = 10 * 60_000;
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -1603,6 +1603,18 @@ function handleOAuthReturn() {
 }
 
 $('#app-version').textContent = `v${VERSION}`;
+// The brand reloads the app, so a new version arrives without closing it.
+$('#brand').setAttribute('aria-label', `DinnerCart v${VERSION}. Reload`);
+$('#brand').addEventListener('click', () => location.reload());
+// On a phone the banner is two rows. The brand row scrolls away with the page
+// and the tabs stay pinned: the sticky header sits that far above the top.
+const topBar = $('.top');
+const setTopHide = () => {
+  const tabs = $('.top .tabs');
+  const hide = matchMedia('(max-width: 720px)').matches ? Math.max(0, tabs.offsetTop - 6) : 0;
+  topBar.style.setProperty('--top-hide', `${hide}px`);
+};
+new ResizeObserver(setTopHide).observe(topBar);
 hydrateIcons();
 // Recipe photos that fail to load get the bowl placeholder.
 window.dcImageFallback = (img) => {

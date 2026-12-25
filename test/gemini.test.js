@@ -66,7 +66,7 @@ test('an overloaded strong model gets one more try, then light', async () => {
 
 test('plain errors: bad key, offline, per-minute limit', async () => {
   const badKey = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async () => new Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', { status: 400 }) });
-  await assert.rejects(badKey.json('p', {}), /doesn't accept this API key\. Check it in Config/);
+  await assert.rejects(badKey.json('p', {}), /doesn't accept this API key\. Check it in Settings/);
   const offline = createGemini({ apiKey: 'k', model: 'm', fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
   await assert.rejects(offline.json('p', {}), /Couldn't reach Gemini \(Failed to fetch\)/);
   const busy = createGemini({ apiKey: 'k', model: 'm', maxRetries: 0, fetchImpl: async () => new Response('{"error":{"message":"Resource exhausted"}}', { status: 429 }) });

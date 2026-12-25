@@ -72,7 +72,7 @@ export async function fetchRecipes(relay, urls, { concurrency = 6, onEach = () =
 }
 
 // Easy: at most this many ingredients (not counting pantry staples) and
-// steps, unless the household set its own limits in Config.
+// steps, unless the household set its own limits in Settings.
 export const EASY_MAX_INGREDIENTS = 10;
 export const EASY_MAX_STEPS = 8;
 

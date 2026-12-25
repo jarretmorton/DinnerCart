@@ -21,7 +21,7 @@ the change.
   never hard-coded colors, so both modes keep working.
 - Type: Fraunces (`--serif`) for the brand, headings, legends and tappable
   labels; Inter (`--sans`) for everything else. Both are self-hosted in `web/fonts/`.
-- Shapes: pill buttons and tabs, 18px card radius, 12px fields, dashed
+- Shapes: pill buttons, 18px card radius, 12px fields, dashed
   `--rule` lines as dividers.
 - Buttons say what they do by color: green moves you forward, lemon keeps, red
   discards.
@@ -53,6 +53,23 @@ the change.
 - App icon: `web/icon.svg` is the master (also the header logo). If it changes,
   re-render `web/favicon-32.png` (32px), `web/apple-touch-icon.png` (180px)
   and the manifest's `web/icon-192.png` and `web/icon-512.png` from it.
+
+## The banner ("Friendly")
+
+The header follows HarkenJot's pattern, which the apps call **Friendly**:
+
+- The icon, name, version and tagline are one `#brand` button, and a tap reloads
+  the app so a new version arrives.
+- Search, Pick, Plan and Save sit in a `--tray`, and the current one is raised
+  (`--card` with `--raised`).
+- **Settings** is a separate square gear, always last. It was called Config
+  until v1.51.0.
+- On a phone (720px and narrower) the brand is centred, the gear sits in its
+  corner, and the tabs below are four equal buttons with the icon above the
+  name. The brand row scrolls away while the tabs stay pinned: `.top` is
+  sticky at `top: -var(--top-hide)`, which `app.js` measures.
+- The tagline matches the manifest and meta description: "Find recipes and
+  fill your shopping cart."
 
 ## Before pushing
 

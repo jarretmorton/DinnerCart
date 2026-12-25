@@ -86,7 +86,7 @@ const secs = (ms) => Math.round(ms / 1000);
 // onTiming({model, firstMs, totalMs, outcome, at}) is called after every
 // request, for "Check setup" to show how fast Gemini really is.
 export function createGemini({ apiKey, model = DEFAULT_MODEL, fetchImpl = globalThis.fetch.bind(globalThis), maxRetries = 4, onTiming = () => {} } = {}) {
-  if (!apiKey) throw new GeminiError('Add your Gemini API key in Config.', 0);
+  if (!apiKey) throw new GeminiError('Add your Gemini API key in Settings.', 0);
   const modelSwitch = typeof model === 'object' && model ? model : null;
   const currentModel = () => (modelSwitch ? modelSwitch.model : model || DEFAULT_MODEL);
   const onStrong = () => modelSwitch?.tier === 'strong';
@@ -250,7 +250,7 @@ export function createGemini({ apiKey, model = DEFAULT_MODEL, fetchImpl = global
       if (status >= 400) {
         const message = data?.error?.message || res.statusText;
         if (/api key/i.test(message) || status === 401 || status === 403) {
-          throw new GeminiError("Gemini doesn't accept this API key. Check it in Config.", status);
+          throw new GeminiError("Gemini doesn't accept this API key. Check it in Settings.", status);
         }
         throw new GeminiError(`Gemini ${status}: ${message}`, status);
       }

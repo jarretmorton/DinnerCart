@@ -157,11 +157,11 @@ that, every push to `main` deploys whatever changed.
 
 Get a free key at <https://aistudio.google.com/apikey>. The free tier may use
 prompts for training, which is fine for this app. The key is pasted into the
-app's Config tab and stored only in that browser's localStorage.
+app's Settings and stored only in that browser's localStorage.
 
 ### 6. In the app
 
-1. Open the site → **Config**. Enter the relay password and Gemini key, then **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`.
+1. Open the site → **Settings** (the gear). Enter the relay password and Gemini key, then **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`.
 2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
 3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
 4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.
@@ -173,7 +173,7 @@ Everything under Household is saved on the relay, so both of you share it. The r
 
 ### 7. The rest of the household
 
-On a phone that's set up, go to **Config → Share setup link** and send it
+On a phone that's set up, go to **Settings → Share setup link** and send it
 to the other phone (it uses the share sheet, or copies the link). Opening it
 saves the relay password, plus your Gemini key if you ticked **Include my
 Gemini key**, on that phone. Otherwise they add their own key, so each person
@@ -189,19 +189,23 @@ It then opens as its own app, on Search, instead of a new browser tab each
 time. If an icon was added before version 1.30, remove it and add it again.
 
 On an iPhone the home-screen app keeps its own storage, apart from Safari, so
-it starts at Config the first time. Tap **Paste it here** (under This device)
+it starts at Settings the first time. Tap **Paste it here** (under This device)
 and paste a setup link from **Share setup link**, or type the settings in.
 
 ## Using it
 
-Five tabs: **Search**, **Pick** (this shop's recipes and shopping list),
-**Plan** (the week's dinners), **Save** (your shared recipes) and **Config**. On narrow screens the tabs show
-icons only. The app opens on Search (Config until it's set up); a reload
-stays on the tab you were on, except Config. An app left on Config in the
-background for 10 minutes or more also comes back on Search.
+Four tabs: **Search**, **Pick** (this shop's recipes and shopping list),
+**Plan** (the week's dinners) and **Save** (your shared recipes), then the
+**Settings** gear. On a phone the name and tagline sit centred above the tabs,
+which show their icon above the name; the brand row scrolls away and the tabs
+stay pinned. Tap the icon, name or version to reload, which is how a new
+version reaches a home-screen app. The app opens on Search (Settings until
+it's set up); a reload stays on the tab you were on, except Settings. An app
+left on Settings in the background for 10 minutes or more also comes back on
+Search.
 
 **Buttons:** green moves you forward (Search, Pick, Cook, Match, Add to
-Fred Meyer cart); lemon keeps (Save on a recipe, the Config Saves); red
+Fred Meyer cart); lemon keeps (Save on a recipe, the Settings Saves); red
 discards (Remove, Disconnect). All start outlined and go solid once they're done or in effect: the
 search method behind the results, a picked or saved recipe, Cook when its
 steps are already written, Match while the list fits the picks, Add to Fred
@@ -223,11 +227,11 @@ to an outline if you cancel or it fails.
   stay. Your filters aren't applied to a recipe you chose, but its card
   notes if one would have skipped it (say it has something you leave out).
 - **Prep time and for how many?** 15 min to 1 hour, or any; servings; and the **Easy** checkbox next to them.
-- **Easy** (a setting, so it's a checkbox like the Config one, not a button): low-effort dinners. At most
+- **Easy** (a setting, so it's a checkbox like the Settings one, not a button): low-effort dinners. At most
   10 ingredients (pantry staples don't count) and 8 steps, both adjustable in
-  Config, with searches and ranking steered toward simple, one-pan dishes.
+  Settings, with searches and ranking steered toward simple, one-pan dishes.
   It's separate from time, so an easy one-hour roast still counts. It applies
-  to Search, Suggest and New alike, and Config can turn it on by default.
+  to Search, Suggest and New alike, and Settings can turn it on by default.
 - **Search** finds recipes for what you typed. **Suggest** (green) needs
   nothing filled in: Gemini looks at your saved recipes (plus anything you
   typed) and finds new dishes in a similar vein, skipping ones you've already
@@ -236,7 +240,7 @@ to an outline if you cancel or it fails.
   main ingredients and cooking styles), still within anything you typed. With
   nothing saved yet, it picks a mix of cuisines.
 - Every search skips recipes with anything on the household **what to leave
-  out** list (Config), rated below the household minimum (Config, default 4★;
+  out** list (Settings), rated below the household minimum (Settings, default 4★;
   unrated ones are kept), over the time, or over the Easy limits. Skipped
   recipes and pages that couldn't be read are listed with the reason.
   **Clear results** empties the list. The button used for the results below
@@ -287,7 +291,7 @@ The plan keeps 26 weeks of history.
 
 ### Home screen widget
 
-**On an Android phone, with the DroidWidgets app:** Config → **Home screen
+**On an Android phone, with the DroidWidgets app:** Settings → **Home screen
 widget** → **Turn on**. DinnerCart then hands this week's and the next three
 weeks' dinners to that app in a link (`intent://dinnercart?d=…`), so nothing
 goes online. A changed plan goes over on the next tap on Plan, which is also
@@ -333,7 +337,7 @@ that day.
    the line says why.
 
    Each line's note says why that product was chosen.
-   - **Shopping preferences** (Config → Shopping): plain lines like "organic
+   - **Shopping preferences** (Settings → Shopping): plain lines like "organic
      produce and dairy", "Tillamook cheese", "2% milk", "no store-brand
      coffee". Match follows them when it chooses products, and for items a
      preference covers it also searches for that version ("organic baby
@@ -342,7 +346,7 @@ that day.
    - **Usual products:** the product you swap to becomes the household's usual
      for that item, shared by both phones. Next time Match looks it up, puts it
      first and picks it (marked *your usual*) unless it's wrong for the recipe;
-     if the store doesn't carry it, the line says so. Config → Shopping lists
+     if the store doesn't carry it, the line says so. Settings → Shopping lists
      them, with a trash button to forget one.
 3. Press **Add to Fred Meyer cart**, then use the **Fred Meyer cart** link
    below it to review and check out, and **Fred Meyer orders** to see past and
@@ -442,7 +446,7 @@ the original page's instructions, and always links to the source page.
 - Pages that block bots or have no `schema.org/Recipe` markup are skipped. They're listed under "couldn't be read" with the reason.
 - Free Cloudflare Workers get 10 ms of CPU per request. That's why each recipe page is parsed in its own request.
 - Cook needs the recipe page to publish its steps in `schema.org/Recipe` markup; pages that don't just link to the original. Gemini's rewrite is checked for missing ingredients and temperatures, but it can still get something wrong, so glance at the original for anything critical.
-- The Gemini free tier is rate-limited, and tightly: the strong model (`gemini-flash-latest`) can allow as few as 20 requests a day. A search uses about 2, Match 2 to 3, Cook 1 to 2. Each visit starts on the strong model. When it hits its limit, shows no sign of life within 30 seconds or isn't done within a minute (the same for Search, Match and Cook; Light, with nothing to switch to, gets the whole minute; requests are regular one-piece ones: streaming was tried and came out about 10 s slower on the phone), or is overloaded, the app switches to the light model (`gemini-flash-lite-latest`) until you reload; when it's the daily limit, every visit starts on Light until the limit resets (midnight Pacific). The Strong (anvil) / Light (feather) toggle in Config shows which model is active and can be switched by hand. Config → Check setup shows how long Gemini takes on this device; Config → Test Gemini speed (separate, since it's slow) compares a streamed and a regular request and times the same one-line test on a few other Flash-Lite and Flash models the key can use. Errors say what happened in plain words (daily limit used up and when it resets, no answer in time, bad key, offline). Adding billing to the Gemini key raises the limits.
+- The Gemini free tier is rate-limited, and tightly: the strong model (`gemini-flash-latest`) can allow as few as 20 requests a day. A search uses about 2, Match 2 to 3, Cook 1 to 2. Each visit starts on the strong model. When it hits its limit, shows no sign of life within 30 seconds or isn't done within a minute (the same for Search, Match and Cook; Light, with nothing to switch to, gets the whole minute; requests are regular one-piece ones: streaming was tried and came out about 10 s slower on the phone), or is overloaded, the app switches to the light model (`gemini-flash-lite-latest`) until you reload; when it's the daily limit, every visit starts on Light until the limit resets (midnight Pacific). The Strong (anvil) / Light (feather) toggle in Settings shows which model is active and can be switched by hand. Settings → Check setup shows how long Gemini takes on this device; Settings → Test Gemini speed (separate, since it's slow) compares a streamed and a regular request and times the same one-line test on a few other Flash-Lite and Flash models the key can use. Errors say what happened in plain words (daily limit used up and when it resets, no answer in time, bad key, offline). Adding billing to the Gemini key raises the limits.
 
 ## License
 
