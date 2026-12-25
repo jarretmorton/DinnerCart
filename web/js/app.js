@@ -1,7 +1,7 @@
 // DinnerCart UI controller. Plain DOM; views are re-rendered from `state`.
 import { generateCook } from './cook.js';
 import { NoStepsError, createCookView } from './cook-view.js';
-import { createGemini, forgetKey, loadKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
+import { createGemini, forgetHere, forgetKey, loadKey as loadSharedKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
 import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
@@ -33,7 +33,7 @@ const linksBar = () => `<div class="card sendbar">${fmLinks()}</div>`;
 let settings = storage.loadSettings();
 // Moves a key saved before it was shared into the shared place, before
 // anything rewrites the settings it was kept in.
-loadKey();
+loadSharedKey('dinnercart');
 let prefs = storage.loadPrefs();
 const state = { criteria: null, results: null, selected: [], cart: null, ...storage.loadState() };
 let library = null;
@@ -42,7 +42,9 @@ let busy = false;
 const persist = () => storage.saveState({ criteria: state.criteria, results: state.results, selected: state.selected, cart: state.cart });
 // The deploy builds in this repo's relay URL; Settings can override it.
 const relayUrl = () => settings.relayUrl || DEFAULT_RELAY_URL;
-// The Gemini key is shared with Rock ID and Addonaut (see gemini.js).
+// The Gemini key is shared with Rock ID and Addonaut (see gemini.js), unless
+// DinnerCart has forgotten it (Forget config).
+const loadKey = () => loadSharedKey('dinnercart');
 const configured = () => Boolean(relayUrl() && settings.relayPassword && loadKey());
 const relay = () => createRelay({ url: relayUrl(), password: settings.relayPassword });
 // Flash-Lite unless another model was picked in Settings (Advanced). Every
@@ -1227,14 +1229,14 @@ const geminiSettings = mountSettings($('#gemini-settings'), {
     quiet: '', confirm: 'confirm-box', message: 'key-message', check: 'inline-check', results: 'diagnostics', details: 'advanced',
   },
   setupLink: {
-    keyChoice: true,
-    note: 'Copy setup link copies a link that sets up DinnerCart on another phone in your household: the relay, its password and, if you tick the box, your Gemini key. Send it only to people in your household.',
-    make: (withKey) => {
+    needsKey: false,
+    note: 'Copy link copies a link that sets up DinnerCart on another phone in your household: the relay, its password and your Gemini key. Send it only to people in your household.',
+    make: () => {
       if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
       return makeSetupLink(`${location.origin}${location.pathname}`, {
         relayUrl: settings.relayUrl,
         relayPassword: settings.relayPassword,
-        geminiKey: withKey ? loadKey() : '',
+        geminiKey: loadKey(),
       });
     },
   },
@@ -1429,12 +1431,13 @@ $('#kroger-disconnect').addEventListener('click', async () => {
 $('#sign-out-btn').addEventListener('click', async () => {
   await painted();
   const alsoKey = $('#sign-out-gemini').checked;
-  if (!confirm(`Sign out on this phone? It forgets the relay password${alsoKey ? ', the Gemini key' : ''} and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household.${alsoKey ? '' : ' The Gemini key stays, for DinnerCart, Rock ID and Addonaut.'}`)) {
+  if (!confirm(`Sign out on this phone? It forgets the relay password, the Gemini key and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. ${alsoKey ? 'Your other local web apps forget the Gemini key too.' : 'Your other local web apps keep the Gemini key.'}`)) {
     $('#sign-out-btn').classList.remove('on');
     return;
   }
   storage.clearDevice();
   if (alsoKey) forgetKey();
+  else forgetHere('dinnercart');
   // A fresh start, so nothing signed-in lingers in memory; opens on Settings.
   history.replaceState(null, '', `${location.pathname}#settings`);
   location.reload();
@@ -1507,7 +1510,7 @@ function applySetupLink(hash = location.hash) {
     const { geminiKey, ...relaySettings } = fromLink;
     settings = { ...settings, ...relaySettings, relayUrl: fromLink.relayUrl || '' };
     storage.saveSettings(settings);
-    if (geminiKey) saveKey(geminiKey);
+    if (geminiKey) saveKey(geminiKey, 'dinnercart');
   }
   const done = Boolean(loadKey());
   history.replaceState(null, '', `${location.pathname}${location.search}${done ? '#find' : '#settings'}`);

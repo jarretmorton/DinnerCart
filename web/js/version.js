@@ -1,2 +1,2 @@
 // Bump this with every change to the app.
-export const VERSION = '1.52.1';
+export const VERSION = '1.53.0';
