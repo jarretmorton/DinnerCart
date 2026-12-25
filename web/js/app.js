@@ -17,6 +17,7 @@ import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, re
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
 import { makeSetupLink, readSetupLink } from './setup-link.js';
+import { createWidgetSender, dinnersForWidget } from './widget-send.js';
 
 const $ = (sel) => document.querySelector(sel);
 const VIEWS = ['find', 'cart', 'plan', 'recipes', 'settings'];
@@ -615,6 +616,7 @@ async function sendCart() {
 // making it. Move one by dragging its handle to another day, with its
 // up/down arrows (a day at a time), or by changing its day when editing it.
 let plan = null; // meals, as the relay last returned them
+let planSaved = null; // the same, but never a change the relay hasn't taken yet, nor an empty stand-in
 let planWeek = weekStart(isoDate(new Date()));
 let planAdding = null; // the day whose Add form is open
 let planEditing = null; // the meal open for editing
@@ -643,8 +645,9 @@ async function loadPlan() {
     if (!plan) setStatus(status, 'Loading the plan…');
     // Always fetched: the other phone may have changed it.
     const [meals, saved] = await Promise.all([relay().plan(), library ? null : relay().library()]);
-    plan = meals.meals;
+    plan = planSaved = meals.meals;
     if (saved) library = saved.recipes;
+    widgetSender?.later();
     setStatus(status, '');
   } catch (err) {
     setStatus(status, err.message, 'error');
@@ -773,7 +776,8 @@ async function savePlanMeal(meal) {
   plan = [...(plan || []).filter((m) => m.id !== meal.id), meal];
   renderPlan();
   try {
-    plan = (await relay().planSave(meal)).meals;
+    plan = planSaved = (await relay().planSave(meal)).meals;
+    widgetSender?.later();
   } catch (err) {
     plan = before;
     toast(`Couldn't save the plan: ${err.message}`, 'error');
@@ -799,7 +803,8 @@ async function removePlanMeal(id) {
   planEditing = null;
   renderPlan();
   try {
-    plan = (await relay().planDelete(id)).meals;
+    plan = planSaved = (await relay().planDelete(id)).meals;
+    widgetSender?.later();
   } catch (err) {
     plan = before;
     toast(`Couldn't remove it: ${err.message}`, 'error');
@@ -1063,6 +1068,7 @@ function renderSettings() {
     refreshKrogerStatus();
     loadUsuals();
     refreshWidgetLink();
+    showWidgetSend();
   }
 }
 
@@ -1079,6 +1085,36 @@ async function refreshKrogerStatus() {
     el.textContent = `Couldn't check: ${err.message}`;
   }
 }
+
+// The Home screen widget in the DroidWidgets app (Android, this phone only).
+// While it's on, a changed plan goes over after a tap on Plan. Only there,
+// because the phone switches to the other app and back for a moment: never
+// while a form is being typed in or something covers the page.
+const dinners = () => planSaved && library && dinnersForWidget(planSaved, library, isoDate(new Date()));
+const widgetSender = !/android/i.test(navigator.userAgent) ? null : createWidgetSender({
+  load: storage.loadWidgetSend,
+  save: storage.saveWidgetSend,
+  onChange: showWidgetSend,
+  list: () => (!$('#view-plan').hidden && $('#cook').hidden && !busy && !document.activeElement?.closest?.('input, textarea, select') ? dinners() : null),
+});
+function showWidgetSend(record = storage.loadWidgetSend()) {
+  $('#droid-card').hidden = !widgetSender;
+  $('#droid-status').textContent = !record.on
+    ? 'Off. Install DroidWidgets first.'
+    : `On. A changed plan goes over on your next tap on Plan. Last sent: ${record.at ? new Date(record.at).toLocaleString() : 'not yet'}.${record.missed ? ' The last try didn’t open DroidWidgets.' : ''}`;
+  $('#droid-send-label').textContent = record.on ? 'Send now' : 'Turn on';
+  $('#droid-off').hidden = !record.on;
+}
+$('#droid-send').addEventListener('click', () => guarded(null, async () => {
+  const [meals, saved] = await Promise.all([relay().plan(), library ? null : relay().library()]);
+  plan = planSaved = meals.meals;
+  if (saved) library = saved.recipes;
+  widgetSender.send(dinners(), { say: true });
+}).then(() => $('#droid-send').classList.remove('on')));
+$('#droid-off').addEventListener('click', () => {
+  widgetSender.off();
+  $('#droid-off').classList.remove('on');
+});
 
 // The Home screen widget's private link (shared by the household).
 let widgetKey = null;

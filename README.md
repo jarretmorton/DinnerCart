@@ -287,7 +287,15 @@ The plan keeps 26 weeks of history.
 
 ### Home screen widget
 
-Config → **Home screen widget** → **Copy widget link** gives a private,
+**On an Android phone, with the DroidWidgets app:** Config → **Home screen
+widget** → **Turn on**. DinnerCart then hands this week's and the next three
+weeks' dinners to that app in a link (`intent://dinnercart?d=…`), so nothing
+goes online. A changed plan goes over on the next tap on Plan, which is also
+when the other phone's changes come in. It's a setting of this phone only.
+`web/js/widget-send.js` has the details, including why a send can be dropped.
+
+**For a widget that reads the plan online:** Config → **Widget link** →
+**Copy widget link** gives a private,
 read-only address for a widget that shows the week's dinners: names, days,
 who's cooking and minutes, and nothing else. It never carries the relay
 password and can't change anything. **Turn off** makes it stop working;
