@@ -66,8 +66,8 @@ The header follows HarkenJot's pattern, which the apps call **Friendly**:
   until v1.51.0.
 - On a phone (720px and narrower) the brand is centred, the gear sits in its
   corner, and the tabs below are four equal buttons with the icon above the
-  name. The brand row scrolls away while the tabs stay pinned: `.top` is
-  sticky at `top: -var(--top-hide)`, which `app.js` measures.
+  name. The whole banner stays pinned (a brand row that scrolled away was
+  tried in v1.51.0 and taken out in v1.51.1).
 - The tagline matches the manifest and meta description: "Find recipes and
   fill your shopping cart."
 

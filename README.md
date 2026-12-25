@@ -197,8 +197,7 @@ and paste a setup link from **Share setup link**, or type the settings in.
 Four tabs: **Search**, **Pick** (this shop's recipes and shopping list),
 **Plan** (the week's dinners) and **Save** (your shared recipes), then the
 **Settings** gear. On a phone the name and tagline sit centred above the tabs,
-which show their icon above the name; the brand row scrolls away and the tabs
-stay pinned. Tap the icon, name or version to reload, which is how a new
+which show their icon above the name, and the whole banner stays pinned. Tap the icon, name or version to reload, which is how a new
 version reaches a home-screen app. The app opens on Search (Settings until
 it's set up); a reload stays on the tab you were on, except Settings. An app
 left on Settings in the background for 10 minutes or more also comes back on
