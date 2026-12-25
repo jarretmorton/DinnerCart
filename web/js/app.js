@@ -1,7 +1,7 @@
 // DinnerCart UI controller. Plain DOM; views are re-rendered from `state`.
 import { generateCook } from './cook.js';
 import { NoStepsError, createCookView } from './cook-view.js';
-import { createGemini, forgetHere, forgetKey, loadKey as loadSharedKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
+import { createGemini, forgetHere, loadKey as loadSharedKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
 import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
@@ -1430,14 +1430,12 @@ $('#kroger-disconnect').addEventListener('click', async () => {
 // Sign out of this phone only; the household's data on the relay stays.
 $('#sign-out-btn').addEventListener('click', async () => {
   await painted();
-  const alsoKey = $('#sign-out-gemini').checked;
-  if (!confirm(`Sign out on this phone? It forgets the relay password, the Gemini key and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. ${alsoKey ? 'Your other local web apps forget the Gemini key too.' : 'Your other local web apps keep the Gemini key.'}`)) {
+  if (!confirm(`Sign out on this phone? It forgets the relay password, the Gemini key and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. Your other local web apps keep the Gemini key.`)) {
     $('#sign-out-btn').classList.remove('on');
     return;
   }
   storage.clearDevice();
-  if (alsoKey) forgetKey();
-  else forgetHere('dinnercart');
+  forgetHere('dinnercart'); // only DinnerCart's: the other apps keep the key
   // A fresh start, so nothing signed-in lingers in memory; opens on Settings.
   history.replaceState(null, '', `${location.pathname}#settings`);
   location.reload();

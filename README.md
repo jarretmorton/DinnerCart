@@ -169,7 +169,7 @@ app's Settings and stored only in that browser's localStorage.
 
 Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device. The Gemini key is also shared with Rock ID and Addonaut in the same browser, so it's pasted once for all three.
 
-**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key unless you tick **Also forget the Gemini key in my other local web apps** beside the button. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
+**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
 
 ### 7. The rest of the household
 
