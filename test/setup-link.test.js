@@ -5,7 +5,7 @@ import { makeSetupLink, readSetupLink } from '../web/js/setup-link.js';
 const APP = 'https://example.github.io/DinnerCart/';
 
 test('setup link round-trips the device settings', () => {
-  const settings = { relayUrl: 'https://relay.example.workers.dev', relayPassword: 'pä$$/+=word', geminiKey: 'AIza-123', model: 'gemini-9-pro' };
+  const settings = { relayUrl: 'https://relay.example.workers.dev', relayPassword: 'pä$$/+=word', geminiKey: 'AIza-123' };
   const link = makeSetupLink(APP, settings);
   assert.ok(link.startsWith(`${APP}#setup=`));
   assert.doesNotMatch(link.split('#setup=')[1], /[+/=]/, 'URL-safe');

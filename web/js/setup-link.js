@@ -1,9 +1,10 @@
 // "Setup link": one tap sets up another phone in the household. It carries
-// the relay password (and the relay URL, Gemini key and model when given) in the
+// the relay password (and the relay URL and Gemini key when given) in the
 // part of the link after "#", which browsers never send to a server.
-// Opening it, or pasting it into Settings, saves the settings on that device.
+// Opening it saves the settings on that device and clears the link from
+// the address bar.
 const PREFIX = '#setup=';
-const FIELDS = { u: 'relayUrl', p: 'relayPassword', g: 'geminiKey', m: 'model' };
+const FIELDS = { u: 'relayUrl', p: 'relayPassword', g: 'geminiKey' };
 
 const toBase64Url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -18,7 +19,7 @@ export function makeSetupLink(appUrl, settings) {
   return `${appUrl}${PREFIX}${toBase64Url(JSON.stringify(data))}`;
 }
 
-// Returns {relayUrl?, relayPassword, geminiKey?, model?}, or null if the hash isn't a valid setup link.
+// Returns {relayUrl?, relayPassword?, geminiKey?}, or null if the hash isn't a valid setup link.
 export function readSetupLink(hash) {
   if (!hash?.startsWith(PREFIX)) return null;
   try {
