@@ -24,8 +24,18 @@
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="styles.css">
-  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#191F1C" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF">
+  <script>
+    // The theme before first paint (same key and rule as js/theme.js), so
+    // nothing flashes. The phone's bars match the banner.
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('dinnercart.theme'); } catch (e) {}
+      var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#191F1C' : '#FFFFFF');
+    })();
+  </script>
 </head>
 <body>
   <!-- The "Friendly" banner (HarkenJot's pattern): the brand reloads the app,
@@ -106,6 +116,12 @@
 
     <!-- ============ CONFIG (#settings) ============ -->
     <section id="view-settings" class="view" hidden>
+      <h1 class="page-title">Settings</h1>
+      <div class="card form">
+        <h2 class="wide" id="appearance-title">Appearance</h2>
+        <div class="wide segmented theme-picker" id="theme-picker" role="radiogroup" aria-labelledby="appearance-title"></div>
+        <p class="wide hint">System follows this device's light or dark setting. Saved on this device only.</p>
+      </div>
       <!-- Closed unless this device isn't set up yet (app.js opens it then). -->
       <details id="device-settings" class="card device-settings">
         <summary><h2>This device</h2><span class="muted small-text">Relay, Check setup, Gemini, setup link, sign out</span></summary>

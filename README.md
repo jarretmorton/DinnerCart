@@ -71,6 +71,7 @@ single-use `state` value.
 | `web/js/setup-link.js` | The setup link (**Copy link**) that sets up another phone in one tap. |
 | `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
 | `web/js/icons.js` | The app's line icons. |
+| `web/js/theme.js` | Settings → **Appearance**: Light, Dark or System, kept per device. |
 | `web/js/version.js` | App version shown in the header. |
 | `web/styles.css`, `web/fonts/` | Design tokens and styles (light and night), self-hosted fonts. |
 | `scripts/stamp-site.mjs` | Adds a per-deploy `?v=` to every script and stylesheet so browsers never mix old and new files, and builds in the relay URL. |
