@@ -31,34 +31,33 @@
   --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111513;
-    --card: #191F1C;
-    --field: #141916;
-    --text: #E8EEEA;
-    --muted: #98A39D;
-    --line: #29312D;
-    --rule: #36403B;
-    --accent: #F26F57;
-    --accent-text: #1C0B07;
-    --accent-soft: #3B201B;
-    --basil: #7DCB98;
-    --basil-text: #0D1A12;
-    --basil-soft: #1D3227;
-    --lemon: #F2C94C;
-    --lemon-edge: #F2C94C;
-    --lemon-ink: #1A1608;
-    --lemon-soft: #3A321A;
-    --star: #F2C94C;
-    --warn: #F2C063;
-    --warn-soft: #3A3020;
-    --bad: #F2928A;
-    --shadow: 0 1px 0 #0B0E0C;
-    --tray: #111513;
-    --raised: 0 0 0 1px #36403B;
-    color-scheme: dark;
-  }
+/* data-theme is always the resolved theme: see js/theme.js. */
+:root[data-theme="dark"] {
+  --bg: #111513;
+  --card: #191F1C;
+  --field: #141916;
+  --text: #E8EEEA;
+  --muted: #98A39D;
+  --line: #29312D;
+  --rule: #36403B;
+  --accent: #F26F57;
+  --accent-text: #1C0B07;
+  --accent-soft: #3B201B;
+  --basil: #7DCB98;
+  --basil-text: #0D1A12;
+  --basil-soft: #1D3227;
+  --lemon: #F2C94C;
+  --lemon-edge: #F2C94C;
+  --lemon-ink: #1A1608;
+  --lemon-soft: #3A321A;
+  --star: #F2C94C;
+  --warn: #F2C063;
+  --warn-soft: #3A3020;
+  --bad: #F2928A;
+  --shadow: 0 1px 0 #0B0E0C;
+  --tray: #111513;
+  --raised: 0 0 0 1px #36403B;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -70,7 +69,8 @@ body {
   padding-bottom: 80px;
 }
 a { color: var(--basil); }
-h2, h3, legend, .suggest { font-family: var(--serif); }
+h1, h2, h3, legend, .suggest { font-family: var(--serif); }
+.page-title { font-size: 1.5rem; font-weight: 800; margin: 0 0 12px; }
 h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
 h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .icon { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex-shrink: 0; }
@@ -151,6 +151,9 @@ fieldset input { width: auto; }
 .segmented label + label { border-left: 1px solid var(--line); }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented label:has(input:checked) { background: var(--basil); color: var(--basil-text); font-weight: 600; }
+.theme-picker { display: flex; }
+.theme-picker input { width: 1px; }
+.theme-picker label { position: relative; flex: 1; min-height: 44px; justify-content: center; font-size: 1rem; }
 .segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; min-width: 0; }
@@ -224,7 +227,7 @@ button[hidden] { display: none; }
 .recipe .meta .icon-star { color: var(--star); }
 /* Lemon tag: something worth noticing (your usual, sale). */
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--lemon-soft); color: var(--text); font-weight: 600; font-size: 0.78rem; }
-@media (prefers-color-scheme: dark) { .tag { color: var(--lemon); } }
+:root[data-theme="dark"] .tag { color: var(--lemon); }
 .recipe details ul { padding-left: 18px; margin: 6px 0; }
 .recipe .buttons { display: flex; gap: 8px; margin-top: auto; padding-top: 6px; }
 .recipe .buttons button { flex: 1; min-width: 0; padding-left: 10px; padding-right: 10px; }

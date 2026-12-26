@@ -17,8 +17,9 @@ the change.
   on it; never darken it into ochre for text. Keep it
   away from cream, brown-tinted text and olive, which read as bakery-café.
   Night mode reuses the same shapes and type
-  with its own palette under `prefers-color-scheme: dark`. Use the variables,
-  never hard-coded colors, so both modes keep working.
+  with its own palette under `:root[data-theme="dark"]`. Settings → Appearance
+  offers Light, Dark and System (`web/js/theme.js`), and `data-theme` always holds
+  the resolved one. Use the variables, never hard-coded colors, so both modes keep working.
 - Type: Fraunces (`--serif`) for the brand, headings, legends and tappable
   labels; Inter (`--sans`) for everything else. Both are self-hosted in `web/fonts/`.
 - Shapes: pill buttons, 18px card radius, 12px fields, dashed

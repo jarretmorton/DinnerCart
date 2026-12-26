@@ -14,6 +14,7 @@ import { hydrateIcons, icon } from './icons.js';
 import { groupByRecency } from './library.js';
 import { readItemLink } from './links.js';
 import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekLabel, weekStart } from './plan.js';
+import { mountTheme } from './theme.js';
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
 import { makeSetupLink, readSetupLink } from './setup-link.js';
@@ -1552,6 +1553,7 @@ function handleOAuthReturn() {
   history.replaceState(null, '', `${location.pathname}${location.hash}`);
 }
 
+mountTheme($('#theme-picker'));
 $('#app-version').textContent = `v${VERSION}`;
 // The brand reloads the app, so a new version arrives without closing it.
 $('#brand').setAttribute('aria-label', `DinnerCart v${VERSION}. Reload`);
