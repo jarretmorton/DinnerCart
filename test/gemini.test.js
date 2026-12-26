@@ -245,3 +245,11 @@ test('setup links: #setup= and URL-safe base64 JSON, empty fields left out', () 
   assert.equal(readSetupLink('#find'), null);
   assert.equal(readSetupLink('#setup=%%%'), null);
 });
+
+test('listModels gives up when Google never answers, or stops partway', async () => {
+  const hang = (url, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+  const stall = async (url, { signal }) => ({ ok: true, status: 200, json: () => hang(url, { signal }) });
+  for (const fetchImpl of [hang, stall]) {
+    await assert.rejects(listModels({ apiKey: KEY, timeoutMs: 20, fetchImpl }), (e) => e.kind === 'timeout' && /didn't answer within/.test(e.message));
+  }
+});
