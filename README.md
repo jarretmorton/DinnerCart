@@ -162,7 +162,7 @@ app's Settings and stored only in that browser's localStorage.
 
 ### 6. In the app
 
-1. Open the site → **Settings** (the gear). Under **This device**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
+1. Open the site → **Settings** (the gear). Under **This device → Relay**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
 2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
 3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
 4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.

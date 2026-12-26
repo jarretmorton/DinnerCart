@@ -1022,8 +1022,6 @@ async function loadCook(recipe, { fresh = false } = {}) {
 
 function renderSettings() {
   const form = $('#settings-form');
-  // "This device" stays closed once set up; until then it's what Settings is for.
-  if (!configured()) $('#device-settings').open = true;
   for (const k of ['relayUrl', 'relayPassword']) form.elements[k].value = settings[k] || '';
   geminiSettings.refresh();
   if (DEFAULT_RELAY_URL) form.elements.relayUrl.placeholder = DEFAULT_RELAY_URL;
