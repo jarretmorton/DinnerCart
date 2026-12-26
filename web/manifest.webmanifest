@@ -1,7 +1,7 @@
 {
   "name": "DinnerCart",
   "short_name": "DinnerCart",
-  "description": "Find recipes and fill your shopping cart.",
+  "description": "Find recipes and fill your cart.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
