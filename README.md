@@ -181,8 +181,8 @@ Save holds 500 recipes. From 450 the Save tab says how full it is, and once it's
 
 On a phone that's set up, go to **Settings → Gemini → Copy link** and send it
 to the other phone (it copies the link, or uses the share sheet where copying isn't allowed). Opening it
-saves the relay password and your Gemini key on that phone, so you share one
-free Gemini quota. To use their own, they paste their key in and tap **Save key**. The settings travel in the part of the
+saves the relay password, your Gemini key and your model on that phone, so you share one
+free Gemini quota. If the phone already has a different key or relay, it asks before replacing it. To use their own, they paste their key in and tap **Save key**. The settings travel in the part of the
 link after `#`, which browsers never send to any server. The link does carry
 the relay password, so only send it within your household.
 
@@ -194,8 +194,9 @@ It then opens as its own app, on Search, instead of a new browser tab each
 time. If an icon was added before version 1.30, remove it and add it again.
 
 On an iPhone the home-screen app keeps its own storage, apart from Safari, so
-it starts at Settings the first time. Tap **Paste it here** (under This device)
-and paste a setup link from **Copy link**, or type the settings in.
+it starts at Settings the first time. Paste a setup link
+from **Copy link** into **Setup link** (in the Gemini section) and tap **Use link**,
+or type the settings in.
 
 ## Using it
 

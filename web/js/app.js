@@ -1,7 +1,7 @@
 // DinnerCart UI controller. Plain DOM; views are re-rendered from `state`.
 import { generateCook } from './cook.js';
 import { NoStepsError, createCookView } from './cook-view.js';
-import { createGemini, forgetHere, loadKey as loadSharedKey, loadModel, mountSettings, saveKey, copyLink } from './gemini.js';
+import { DEFAULT_MODEL, createGemini, forgetHere, loadKey as loadSharedKey, loadModel, mountSettings } from './gemini.js';
 import { findStores as findStoresNearby, productSearcher } from './kroger.js';
 import { createRelay } from './relay.js';
 import { findRecipes, recipeFromLink, recipeLinkIn, scaleFor } from './recipes.js';
@@ -1237,6 +1237,8 @@ function summarizeTimings(records = []) {
   });
 }
 
+const sameRelay = (link) => (link.relayUrl || DEFAULT_RELAY_URL) === relayUrl() && link.relayPassword === settings.relayPassword;
+
 // Settings → Gemini: built by gemini.js, the same block as in Rock ID and
 // Addonaut. Its setup link also sets up the household's relay.
 const geminiSettings = mountSettings($('#gemini-settings'), {
@@ -1249,14 +1251,31 @@ const geminiSettings = mountSettings($('#gemini-settings'), {
   },
   setupLink: {
     needsKey: false,
-    note: 'Copy link copies a link that sets up DinnerCart on another phone in your household: the relay, its password and your Gemini key. Send it only to people in your household.',
+    note: 'Copy link copies a link that sets up DinnerCart on another phone in your household: the relay, its password, and your Gemini key and model. Send it only to people in your household.',
     make: () => {
       if (!relayUrl() || !settings.relayPassword) throw new Error('Save the relay URL and password on this device first.');
       return makeSetupLink(`${location.origin}${location.pathname}`, {
         relayUrl: settings.relayUrl,
         relayPassword: settings.relayPassword,
         geminiKey: loadKey(),
+        model: loadModel('dinnercart') === DEFAULT_MODEL ? '' : loadModel('dinnercart'),
       });
+    },
+    read: (hash) => {
+      const link = readSetupLink(hash);
+      return link && { ...link, g: link.geminiKey, m: link.model };
+    },
+    conflict: (link) => (settings.relayPassword && !sameRelay(link)
+      ? 'This link has different relay details. Replace the ones saved here? Recipes, the meal plan and household settings would then come from the link’s relay.'
+      : ''),
+    apply: (link) => {
+      if (sameRelay(link)) return ['relay details'];
+      settings = { ...settings, relayUrl: link.relayUrl || '', relayPassword: link.relayPassword };
+      storage.saveSettings(settings);
+      library = plan = planSaved = usuals = null; // the old relay's
+      // Once the key in the link is saved too.
+      queueMicrotask(() => loadRemotePrefs().then(() => { applySearchDefaults(); if (location.hash === '#settings') renderSettings(); }));
+      return ['relay details'];
     },
   },
   // A tapped button goes solid at once (the click listener above); it stays
@@ -1527,21 +1546,6 @@ $('#settings-form').addEventListener('submit', async (e) => {
   renderSettings();
 });
 
-// An app added to the home screen keeps its own storage and has no address
-// bar to open a setup link in, so the link can be pasted here instead.
-$('#paste-setup-btn').addEventListener('click', async () => {
-  const text = (prompt('Paste the setup link (Settings → Copy setup link, on a phone that\'s set up):') || '').trim();
-  if (!text) return;
-  const hash = text.slice(Math.max(0, text.indexOf('#')));
-  if (!readSetupLink(hash)) return toast("That isn't a DinnerCart setup link.", 'error');
-  applySetupLink(hash);
-  library = null;
-  await loadRemotePrefs();
-  applySearchDefaults();
-  renderSettings();
-  route();
-});
-
 $('#prefs-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target.elements;
@@ -1568,20 +1572,18 @@ $('#prefs-form').addEventListener('submit', (e) => {
 
 // ---------------------------------------------------------------- start
 
-// Opened from a "Copy setup link" link: save its settings on this device.
-function applySetupLink(hash = location.hash) {
-  const fromLink = readSetupLink(hash);
-  if (!fromLink) return;
-  const differs = settings.relayPassword && (settings.relayPassword !== fromLink.relayPassword || (settings.relayUrl || '') !== (fromLink.relayUrl || ''));
-  if (!differs || confirm('Replace the DinnerCart settings on this device with the ones from this link?')) {
-    const { geminiKey, ...relaySettings } = fromLink;
-    settings = { ...settings, ...relaySettings, relayUrl: fromLink.relayUrl || '' };
-    storage.saveSettings(settings);
-    if (geminiKey) saveKey(geminiKey, 'dinnercart');
+// Opened from a "Copy link" link, at the start or in a tab already open: saves
+// its settings here, or asks in Settings first if it would replace others.
+function openSetupLink() {
+  const { hash } = location;
+  if (!hash.startsWith('#setup=')) return false;
+  const go = (view) => { history.replaceState(null, '', `${location.pathname}${location.search}${view}`); route(); };
+  go('#settings'); // also takes the link, which holds the key, out of the address
+  if (geminiSettings.useLink(hash) === 'done' && loadKey()) {
+    go('#find');
+    toast('This device is set up.');
   }
-  const done = Boolean(loadKey());
-  history.replaceState(null, '', `${location.pathname}${location.search}${done ? '#find' : '#settings'}`);
-  toast(done ? 'This device is set up.' : 'Almost done: add your Gemini key and tap Save key.');
+  return true;
 }
 
 // Opening the app starts on Search (a home-screen app can come back on
@@ -1677,9 +1679,9 @@ document.querySelectorAll('[data-suggest]').forEach((label) => label.addEventLis
   input.focus();
 }));
 if (!openItemLink()) startOnSearch();
-applySetupLink();
+openSetupLink();
 handleOAuthReturn();
-window.addEventListener('hashchange', () => { openItemLink(); route(); });
+window.addEventListener('hashchange', () => { if (openSetupLink()) return; openItemLink(); route(); });
 route();
 window.dcStarted = true; // the boot check in index.html stands down
 // Drop the ?r= the boot check adds when it reloads.
