@@ -18,6 +18,7 @@ import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, re
 import { mountTheme } from './theme.js';
 import { VERSION } from './version.js';
 import { DEFAULT_RELAY_URL } from './config.js';
+import { ask } from './dialog.js';
 import { makeSetupLink, readSetupLink } from './setup-link.js';
 import { createWidgetSender, dinnersForWidget } from './widget-send.js';
 
@@ -61,12 +62,26 @@ function setStatus(el, text, kind = 'busy') {
   el.textContent = text || '';
 }
 
+// What scrolls: <main> with a mouse, the whole page on a phone (see styles.css).
+const scroller = () => (getComputedStyle($('main')).overflowY === 'auto' ? $('main') : window);
+
 let toastTimer;
+// Messages sit at the bottom, above whatever is pinned there: the picked bar,
+// the send bar, or a cook timer.
+function placeToast() {
+  const pinned = ($('#cook').hidden ? ['#tray', '.sendbar', '#timers'] : ['#timers'])
+    .map((sel) => $(sel)?.getBoundingClientRect())
+    .filter((r) => r?.height && r.top < innerHeight && r.bottom > innerHeight - 100)
+    .map((r) => innerHeight - r.top + 12);
+  $('#toast').style.bottom = `${Math.max(16, ...pinned)}px`;
+}
 function toast(text, kind = '') {
   const el = $('#toast');
   el.textContent = text;
   el.className = `toast ${kind}`;
   el.hidden = false;
+  placeToast();
+  requestAnimationFrame(placeToast); // again once the caller has redrawn the page
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, kind === 'error' ? 7000 : 3500);
 }
@@ -104,9 +119,6 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button.go, button.save, button.drop');
   if (b && !b.disabled) b.classList.add('on');
 }, true);
-
-// Lets a button that just went solid paint before a confirm() blocks the page.
-const painted = () => new Promise((r) => setTimeout(r, 60));
 
 let searchingMode = null; // the search running now, if any
 
@@ -175,7 +187,7 @@ function openItemLink() {
     focusDay = link.plan;
   }
   history.replaceState(null, '', `${location.pathname}${location.search}${!configured() ? '#settings' : link.recipe ? '#recipes' : '#plan'}`);
-  window.scrollTo(0, 0);
+  scroller().scrollTo(0, 0);
   return true;
 }
 
@@ -190,6 +202,8 @@ function route() {
   if (view === 'recipes') loadLibrary();
   if (view === 'settings') renderSettings();
   renderTray(view);
+  // So Page Down and Space scroll the page after a tap on a tab.
+  if (scroller() !== window && !$('main').contains(document.activeElement)) $('main').focus({ preventScroll: true });
 }
 
 function renderTray(view = location.hash.slice(1)) {
@@ -561,11 +575,16 @@ async function searchFor(item, term) {
 async function sendCart() {
   const cart = state.cart;
   const items = cartLines(cart);
-  if (cart.sentAt && !(await painted(), confirm('These were already sent. The Fred Meyer cart can\'t be read or edited from here, so sending again will add duplicates. Send anyway?'))) return syncButtons();
+  if (cart.sentAt && !await ask({
+    title: 'Send these again?',
+    text: 'These were already sent. The Fred Meyer cart can\'t be read or edited from here, so sending again will add duplicates.',
+    action: 'Send again',
+    kind: 'go',
+  })) return syncButtons();
   const status = $('#cart-status');
   await guarded(status, async () => {
     // Sending saves the picked recipes, which can push old ones out.
-    if (!await okToDrop(state.selected.slice(0, 20).map((s) => s.recipe.url), 'Send anyway?')) return;
+    if (!await okToDrop(state.selected.slice(0, 20).map((s) => s.recipe.url), 'Send anyway')) return;
     setStatus(status, `Adding ${items.length} products to your Fred Meyer cart…`);
     try {
       const r = await relay().cartAdd(items, prefs.modality);
@@ -583,7 +602,7 @@ async function sendCart() {
     } catch (err) {
       if (err.code === 'kroger_auth_required') {
         setStatus(status, '');
-        if (confirm('Connect your Fred Meyer account first? You\'ll come back here afterwards.')) await connectKroger('#cart');
+        if (await ask({ title: 'Connect Fred Meyer first?', text: 'Sending needs your Fred Meyer account. You\'ll come back here afterwards.', action: 'Connect', kind: 'go' })) await connectKroger('#cart');
         return;
       }
       throw err;
@@ -778,8 +797,7 @@ function movePlanMeal(id, date) {
 async function removePlanMeal(id) {
   const m = planMeal(id);
   if (!m) return;
-  await painted();
-  if (!confirm(`Remove “${m.title}” from the plan (for both of you)?`)) return syncButtons();
+  if (!await ask({ title: 'Remove this meal?', name: m.title, text: 'This removes it from the plan for both of you.', action: 'Remove' })) return syncButtons();
   const before = plan;
   plan = plan.filter((x) => x.id !== id);
   planEditing = null;
@@ -838,7 +856,7 @@ function dragScroll() {
   const edge = 90;
   const step = drag.y < edge ? -(edge - drag.y) / 5 : drag.y > innerHeight - edge ? (drag.y - innerHeight + edge) / 5 : 0;
   if (step) {
-    scrollBy(0, step);
+    scroller().scrollBy(0, step);
     dragOver(dayUnder(drag.x, drag.y));
   }
   requestAnimationFrame(dragScroll);
@@ -946,13 +964,16 @@ function showAllSaved() {
 }
 
 // Save holds LIBRARY_MAX recipes; asks before anything would be dropped for these.
-async function okToDrop(urls, ask) {
+async function okToDrop(urls, action) {
   // Not loaded yet, and can't be: don't hold up the save (or a cart send) over it.
   if (!library) library = await relay().library().then((r) => r.recipes, () => null);
   const n = wouldDrop(library, urls);
   if (!n) return true;
-  await painted();
-  return confirm(`Save is full, at ${LIBRARY_MAX} recipes. Saving ${n === 1 ? 'this drops the recipe' : `these drops the ${n} recipes`} you saved or picked longest ago, for both of you. ${ask}`);
+  return ask({
+    title: 'Save is full',
+    text: `It holds ${LIBRARY_MAX} recipes. Saving ${n === 1 ? 'this drops the recipe' : `these drops the ${n} recipes`} you saved or picked longest ago, for both of you.`,
+    action,
+  });
 }
 const savedText = (text) => (library.length >= LIBRARY_WARN ? `${text} · ${Math.min(library.length, LIBRARY_MAX)} of ${LIBRARY_MAX} recipes` : text);
 // The relay drops the same ones, from the end of the same newest-first list.
@@ -962,7 +983,7 @@ async function saveRecipe(url) {
   const recipe = allKnownRecipes().get(url);
   if (!recipe) return;
   await guarded(null, async () => {
-    if (!await okToDrop([recipe.url], 'Save it anyway?')) return;
+    if (!await okToDrop([recipe.url], 'Save anyway')) return;
     const saved = (await relay().librarySave(withCook(recipe))).recipe;
     library = withSaved(saved);
     toast(savedText('Saved'));
@@ -979,7 +1000,7 @@ async function addByUrl() {
     setStatus(status, 'Reading recipe…');
     const r = await relay().recipe(url, true);
     if (!r.recipe) throw new Error(`No recipe found on that page (${r.reason}).`);
-    if (!await okToDrop([r.recipe.url], 'Save it anyway?')) return setStatus(status, '');
+    if (!await okToDrop([r.recipe.url], 'Save anyway')) return setStatus(status, '');
     const saved = (await relay().librarySave(r.recipe)).recipe;
     library = withSaved(saved);
     input.value = '';
@@ -1090,7 +1111,7 @@ const widgetSender = !/android/i.test(navigator.userAgent) ? null : createWidget
   load: storage.loadWidgetSend,
   save: storage.saveWidgetSend,
   onChange: showWidgetSend,
-  list: () => (!$('#view-plan').hidden && $('#cook').hidden && !busy && !document.activeElement?.closest?.('input, textarea, select') ? dinners() : null),
+  list: () => (!$('#view-plan').hidden && $('#cook').hidden && !$('dialog[open]') && !busy && !document.activeElement?.closest?.('input, textarea, select') ? dinners() : null),
 });
 function showWidgetSend(record = storage.loadWidgetSend()) {
   $('#droid-card').hidden = !widgetSender;
@@ -1375,8 +1396,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     case 'lib-delete':
-      await painted();
-      if (!confirm('Remove this recipe from Save (for both of you)?')) return syncButtons();
+      if (!await ask({ title: 'Remove this recipe?', name: library.find((r) => r.id === id)?.name, text: 'This removes it from Save for both of you.', action: 'Remove' })) return syncButtons();
       return guarded($('#library-status'), async () => {
         await relay().libraryDelete(id);
         library = library.filter((r) => r.id !== id);
@@ -1418,7 +1438,7 @@ document.addEventListener('click', async (e) => {
       setStatus($('#find-status'), '');
       return renderResults();
     case 'clear-cart':
-      if (!confirm('Clear the picked recipes and shopping list? This doesn\'t change your Fred Meyer cart.')) return;
+      if (!await ask({ title: 'Clear picks and list?', text: 'This clears the picked recipes and the shopping list. It doesn\'t change your Fred Meyer cart.', action: 'Clear' })) return;
       state.selected = [];
       state.cart = null;
       persist();
@@ -1426,7 +1446,7 @@ document.addEventListener('click', async (e) => {
       return route();
     case 'clear-list':
       // Shopping list only; the picked recipes stay so it can be rebuilt.
-      if (!confirm('Clear the shopping list? Your picked recipes stay. This doesn\'t change your Fred Meyer cart.')) return;
+      if (!await ask({ title: 'Clear the shopping list?', text: 'Your picked recipes stay. This doesn\'t change your Fred Meyer cart.', action: 'Clear' })) return;
       state.cart = null;
       persist();
       setStatus($('#cart-status'), '');
@@ -1507,8 +1527,7 @@ $('#kroger-connect').addEventListener('click', async () => {
   if (!await guarded(null, () => connectKroger())) $('#kroger-connect').classList.remove('on');
 });
 $('#kroger-disconnect').addEventListener('click', async () => {
-  await painted();
-  const ok = confirm('Disconnect the Fred Meyer account for both of you?') && await guarded(null, async () => {
+  const ok = await ask({ title: 'Disconnect Fred Meyer?', text: 'This disconnects the account for both of you.', action: 'Disconnect' }) && await guarded(null, async () => {
     await relay().krogerDisconnect();
     refreshKrogerStatus();
   });
@@ -1517,8 +1536,11 @@ $('#kroger-disconnect').addEventListener('click', async () => {
 
 // Sign out of this phone only; the household's data on the relay stays.
 $('#sign-out-btn').addEventListener('click', async () => {
-  await painted();
-  if (!confirm(`Sign out on this phone? It forgets the relay password, the Gemini key and this phone's searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. Your other local web apps keep the Gemini key.`)) {
+  if (!await ask({
+    title: 'Sign out on this phone?',
+    text: 'It forgets the relay password, the Gemini key and this phone\'s searches, picks and list. Saved recipes, household settings and Fred Meyer stay for the rest of the household. Your other local web apps keep the Gemini key.',
+    action: 'Sign out',
+  })) {
     $('#sign-out-btn').classList.remove('on');
     return;
   }

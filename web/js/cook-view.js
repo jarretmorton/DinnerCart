@@ -2,6 +2,7 @@
 // ingredients and the steps, scaled to the chosen servings. Tap a line to
 // tick it off; steps with a waiting time get a timer. The screen stays on
 // while it's open, and the phone's Back button closes it.
+import { ask } from './dialog.js';
 import { missingIngredients, scaleAmount, splitAmounts } from './cook.js';
 import { icon } from './icons.js';
 import * as storage from './storage.js';
@@ -213,13 +214,12 @@ export function createCookView({ root, timersEl, toast, onClose = () => {} }) {
       case 'prep': toggle(progress.prep); break;
       case 'step': toggle(progress.steps); break;
       case 'regenerate':
-        await new Promise((r) => setTimeout(r, 60)); // it goes solid on tap; let that paint first
-        if (!confirm('Write the cook steps again with Gemini? The new steps replace these.')) return el.classList.remove('on');
+        if (!await ask({ title: 'Write the steps again?', text: 'Gemini writes new cook steps, and they replace these.', action: 'Write again', kind: 'go' })) return el.classList.remove('on');
         current.progress = { prep: [], steps: [] };
         storage.saveProgress(current.recipe.url, current.progress);
         return load({ fresh: true });
       case 'reset':
-        if (!confirm('Untick everything and start the cook over?')) return;
+        if (!await ask({ title: 'Start the cook over?', text: 'This unticks everything.', action: 'Start over' })) return;
         progress.prep = [];
         progress.steps = [];
         break;

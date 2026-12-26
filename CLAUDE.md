@@ -32,6 +32,9 @@ the change.
     phone tabs (52px), and the shopping list's product menus (36px).
   - Buttons shorter than 44px take taps up to 44px high in an invisible
     `::after`. It reaches 3px out at the sides, so keep buttons 6px apart.
+  - **Matched with HarkenJot** (v1.59.0). The banner, Settings and messages
+    have the same sizes and spacing in both apps, each in its own typefaces and
+    colors; change them together. The Appearance switch is the one kept different.
 - Shapes: pill buttons, 18px card radius, 12px fields, dashed
   `--rule` lines as dividers.
 - Buttons say what they do by color: green moves you forward, lemon keeps, red
@@ -56,6 +59,12 @@ the change.
   - Lemon also marks things worth noticing, not acting on: `.tag` chips (your
     usual, sale), gold rating stars (`--star`), the chosen "It was OK" face.
     The chosen family face is solid in its color (green, lemon, red).
+- Asking first: `ask()` in `web/js/dialog.js`, never the browser's `confirm()`.
+  The title is the question, the button names the action.
+- Messages (`toast()`) sit at the bottom, above anything pinned there.
+- Scrolling: with a mouse, only `<main>` scrolls, under the banner, with a slim
+  scrollbar like HarkenJot's. Phones scroll the whole page. Scroll through
+  `scroller()` in `app.js`, never `window`.
 - Icons: line icons from `web/js/icons.js` (`icon('name')`, or
   `data-icon="name"` in HTML). Don't use emoji in the UI; add a new icon in the
   same style instead (24px grid, 1.75 stroke, round caps, currentColor).
@@ -69,6 +78,8 @@ the change.
 
 The header follows HarkenJot's pattern, which the apps call **Friendly**:
 
+- The name, version and tagline are all in Fraunces. The name's capitals start
+  level with the icon's top edge and the tagline ends at its bottom edge.
 - The icon, name, version and tagline are one `#brand` button, and a tap reloads
   the app so a new version arrives.
 - Search, Pick, Plan and Save sit in a `--tray`, and the current one is raised
