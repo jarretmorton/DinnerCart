@@ -390,6 +390,9 @@ body:not(.cook-open) .timers { bottom: 72px; }
 .gemini-block input, .gemini-block select { font-size: 0.9rem; min-height: 44px; }
 .gemini-block .gemini-row { flex-wrap: nowrap; }
 .gemini-block .gemini-row > button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.gemini-block .gemini-link { flex-wrap: nowrap; }
+.gemini-block .gemini-link > input { flex: 1 1 auto; min-width: 0; }
+.gemini-block .gemini-link > button { flex: 0 0 auto; }
 .gemini-block .gemini-head { margin: 6px 0 0; }
 .gemini-block .field-label { font-size: 0.9rem; color: var(--muted); }
 .gemini-block > .field-label { margin-bottom: -6px; }
