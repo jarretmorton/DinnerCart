@@ -132,28 +132,29 @@
         </div>
       </div>
 
-      <!-- Closed unless this device isn't set up yet (app.js opens it then). -->
-      <details id="device-settings" class="card device-settings">
-        <summary><h2>This device</h2><span class="muted small-text">Relay, Check setup, Gemini, setup link, sign out</span></summary>
-        <form id="settings-form" class="form">
-          <p class="wide hint">Stored only in this browser (an app added to the home screen keeps its own). Have a setup link? <button type="button" class="small link" id="paste-setup-btn">Paste it here</button></p>
-          <label class="wide">Relay URL <input name="relayUrl" type="url" placeholder="https://dinnercart-relay.YOURNAME.workers.dev"></label>
-          <p class="wide hint" id="relay-url-hint" hidden>Already set for this site. Leave it blank unless you use a different relay.</p>
-          <label class="wide">Relay password <input name="relayPassword" type="password" autocomplete="current-password"></label>
-          <div class="wide actions">
-            <button type="submit" class="save" id="device-save">Save</button>
-            <button type="button" class="go" id="diagnose-btn">Check setup</button>
-          </div>
-          <ul id="diagnostics" class="wide diagnostics"></ul>
-          <!-- The Gemini section is built by gemini.js (mountSettings), the same in
-               DinnerCart, Rock ID and Addonaut. -->
-          <div id="gemini-settings" class="wide"></div>
-          <div class="wide actions">
-            <button type="button" class="drop" id="sign-out-btn">Sign out</button>
-          </div>
-          <p class="wide hint">Signs this phone out: forgets the relay password, the Gemini key and everything else DinnerCart keeps here. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay for the rest of the household. Your other local web apps keep the Gemini key.</p>
-        </form>
-      </details>
+      <form id="settings-form" class="card form">
+        <h2 class="wide">This device</h2>
+        <p class="wide hint">Stored only in this browser (an app added to the home screen keeps its own). Have a setup link? <button type="button" class="small link" id="paste-setup-btn">Paste it here</button></p>
+
+        <h3 class="wide subhead">Relay</h3>
+        <label class="wide">Relay URL <input name="relayUrl" type="url" placeholder="https://dinnercart-relay.YOURNAME.workers.dev"></label>
+        <p class="wide hint" id="relay-url-hint" hidden>Already set for this site. Leave it blank unless you use a different relay.</p>
+        <label class="wide">Relay password <input name="relayPassword" type="password" autocomplete="current-password"></label>
+        <div class="wide actions">
+          <button type="submit" class="save" id="device-save">Save</button>
+          <button type="button" class="go" id="diagnose-btn">Check setup</button>
+        </div>
+        <ul id="diagnostics" class="wide diagnostics"></ul>
+
+        <!-- The Gemini section is built by gemini.js (mountSettings), the same in
+             DinnerCart, Rock ID and Addonaut. -->
+        <div id="gemini-settings" class="wide"></div>
+
+        <div class="wide actions subhead">
+          <button type="button" class="drop" id="sign-out-btn">Sign out</button>
+        </div>
+        <p class="wide hint">Signs this phone out: forgets the relay password, the Gemini key and everything else DinnerCart keeps here. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay for the rest of the household. Your other local web apps keep the Gemini key.</p>
+      </form>
 
       <form id="prefs-form" class="card form">
         <h2 class="wide">Household (shared)</h2>
