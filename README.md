@@ -71,6 +71,7 @@ single-use `state` value.
 | `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
 | `web/js/setup-link.js` | The setup link (**Copy link**) that sets up another phone in one tap. |
 | `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
+| `web/js/dialog.js` | The "are you sure?" box, used in place of the browser's own. |
 | `web/js/icons.js` | The app's line icons. |
 | `web/js/theme.js` | Settings → **Appearance**: Light, Dark or System, kept per device. |
 | `web/js/version.js` | App version shown in the header. |
@@ -259,7 +260,7 @@ the original recipe page.
 
 One shared list of everything saved, by hand or automatically when sent to
 Fred Meyer, grouped into **This week** (weeks start Monday), **Last week**,
-**Last 30 days** and **Older** by when it was last saved or picked. Filter it,
+**Last 30 days** and **Older** by when it was last saved or picked. Search it,
 **Pick** a recipe again, **Cook** it, or **Remove** it (it fills red while it
 asks to confirm). Add any recipe by
 pasting its link at the bottom.

@@ -57,7 +57,7 @@
     <a class="gear" href="#settings" data-nav="settings" aria-label="Settings" title="Settings"><span class="nav-icon" aria-hidden="true" data-icon="gear"></span></a>
   </header>
 
-  <main>
+  <main tabindex="-1">
     <!-- ============ SEARCH (#find) ============ -->
     <section id="view-find" class="view" hidden>
       <form id="criteria" class="card form">
@@ -103,7 +103,7 @@
     <!-- ============ SAVE (#recipes, the saved library) ============ -->
     <section id="view-recipes" class="view" hidden>
       <div class="card form">
-        <label class="wide">Filter <input id="library-filter" placeholder="name, ingredient, site…"></label>
+        <label class="wide">Search saved recipes <input id="library-filter" placeholder="name, ingredient, site…"></label>
       </div>
       <div id="library-status" class="status" hidden></div>
       <p id="library-full" class="notice" hidden></p>
@@ -129,7 +129,7 @@
         <p class="wide" id="droid-status"></p>
         <div class="wide actions">
           <button type="button" class="drop" id="droid-off" hidden>Turn off</button>
-          <button type="button" class="go" id="droid-send"><span data-icon="share"></span> <span id="droid-send-label">Turn on</span></button>
+          <button type="button" class="go" id="droid-send"><span id="droid-send-label">Turn on</span></button>
         </div>
       </div>
 
