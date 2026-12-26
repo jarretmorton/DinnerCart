@@ -1,4 +1,24 @@
-// Grouping for the Save tab.
+// Grouping for the Save tab, and how full it is.
+
+// The most the relay keeps (LIBRARY_MAX in relay/src/store.js). Saving past it
+// drops the recipe saved or picked longest ago, so the app says so well before.
+export const LIBRARY_MAX = 500;
+export const LIBRARY_WARN = 450;
+
+// How many recipes would be dropped if these were saved now.
+export function wouldDrop(library, urls) {
+  const have = new Set((library || []).map((r) => r.url));
+  const added = new Set(urls.filter((u) => !have.has(u))).size;
+  return added ? Math.max(0, have.size + added - LIBRARY_MAX) : 0;
+}
+
+export function fullnessNote(count) {
+  if (count < LIBRARY_WARN) return '';
+  const next = 'drops the one you saved or picked longest ago. Remove some you don’t need, and keep a backup (Settings, Library backup).';
+  return count < LIBRARY_MAX
+    ? `${count} of ${LIBRARY_MAX} recipes saved. Once it’s full, each new one ${next}`
+    : `Save is full, at ${LIBRARY_MAX} recipes. Each new one ${next}`;
+}
 
 // Most recent of saving or sending to the cart (ISO strings sort by time).
 export const lastActivity = (r) => [r.lastPickedAt, r.savedAt].filter(Boolean).sort().pop() || '';

@@ -62,9 +62,10 @@ single-use `state` value.
 | `web/js/units.js` | Unit conversion and Kroger size parsing (`"6 ct / 12 fl oz"`, `"1/2 gal"`…). |
 | `web/js/recipes.js` | Query generation (Search, Suggest and New), structured filters, Gemini ranking. |
 | `web/js/gemini.js` | Gemini client, shared with Rock ID and Addonaut (the same file in each repo): the shared key, the model, errors, Test, setup links, and the Gemini section of Settings (`mountSettings`), so it looks and reads the same in all three. |
+| `web/js/backup.js` | Settings → **Library backup** (`mountBackup`): the backup file, and restoring from it. The same file in Rock ID and Addonaut. |
 | `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
 | `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
-| `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older). |
+| `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older), and the warning as it nears 500 recipes. |
 | `web/js/links.js` | Links that open one saved recipe (`#recipe=<id>`) or one day on the plan (`#plan=YYYY-MM-DD`). |
 | `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
 | `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
@@ -171,6 +172,10 @@ app's Settings and stored only in that browser's localStorage.
 Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device. The Gemini key is also shared with Rock ID and Addonaut in the same browser, so it's pasted once for all three.
 
 **Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
+
+**Library backup** (the last card in Settings) saves the household's recipes, ratings, Cook steps, meal plan and household settings to one file. It holds no passwords, keys or Fred Meyer login. **Restore from backup** says what it would add, asks, then adds only what isn't there now. Household settings you've already chosen stay unless you tick the box to go back to the backup's. The relay holds the only other copy, so make a backup now and then.
+
+Save holds 500 recipes. From 450 the Save tab says how full it is, and once it's full the app asks before a new recipe pushes out the one saved or picked longest ago.
 
 ### 7. The rest of the household
 
@@ -431,6 +436,7 @@ All routes need `X-Relay-Password`, except the OAuth callback.
 | `GET/PUT /prefs` | `{prefs: {store, pantry, leaveOut, shoppingPrefs, modality, minRating, maxMinutes, servings, easy, easyMaxIngredients, easyMaxSteps, dailyIdeas}}` | shared household settings |
 | `GET /usuals` | | `{usuals: {item name: {upc, description, brand, size, image, at}}}` |
 | `PUT /usuals` | `{key, product}` (`product: null` forgets it) | sets one item's usual product (keeps the latest 300) |
+| `POST /restore` | `{recipes, meals, prefs, usuals, replaceSettings?, dryRun?}` | restores a backup: adds what's missing, never overwrites (except prefs and usuals with `replaceSettings`); refuses to go past 500 recipes; returns `{added, recipes, meals, prefs, usuals}`, or only `{added}` for `dryRun`, which changes nothing |
 
 The library stores each recipe's URL, ingredients and metadata, plus the
 app's own rewritten Cook steps once someone has opened Cook. It never stores

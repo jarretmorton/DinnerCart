@@ -11,7 +11,8 @@ import { summarizeNeeds } from './units.js';
 import { escapeHtml as h, money } from './util.js';
 import { IDEAS, generateIdeas, rotatePlaceholder, todayKey } from './suggestions.js';
 import { hydrateIcons, icon } from './icons.js';
-import { groupByRecency } from './library.js';
+import { mountBackup, plural } from './backup.js';
+import { LIBRARY_MAX, LIBRARY_WARN, fullnessNote, groupByRecency, wouldDrop } from './library.js';
 import { readItemLink } from './links.js';
 import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekLabel, weekStart } from './plan.js';
 import { mountTheme } from './theme.js';
@@ -131,7 +132,6 @@ function allKnownRecipes() {
   return map;
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // 1500 -> "1.5 s", 5000 -> "5 s".
 const seconds = (ms) => (ms == null ? '–' : `${Number.isInteger(ms / 1000) ? ms / 1000 : (ms / 1000).toFixed(1)} s`);
 const isPicked = (url) => state.selected.some((s) => s.recipe.url === url);
@@ -564,6 +564,8 @@ async function sendCart() {
   if (cart.sentAt && !(await painted(), confirm('These were already sent. The Fred Meyer cart can\'t be read or edited from here, so sending again will add duplicates. Send anyway?'))) return syncButtons();
   const status = $('#cart-status');
   await guarded(status, async () => {
+    // Sending saves the picked recipes, which can push old ones out.
+    if (!await okToDrop(state.selected.slice(0, 20).map((s) => s.recipe.url), 'Send anyway?')) return;
     setStatus(status, `Adding ${items.length} products to your Fred Meyer cart…`);
     try {
       const r = await relay().cartAdd(items, prefs.modality);
@@ -914,6 +916,8 @@ const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 
 // One list (saved by hand or automatically when sent to Fred Meyer), grouped
 // by when it was last saved or picked. Each can be picked again or removed.
 function renderLibrary() {
+  $('#library-full').textContent = fullnessNote((library || []).length);
+  $('#library-full').hidden = !$('#library-full').textContent;
   const q = $('#library-filter').value.trim().toLowerCase();
   const list = (library || [])
     .filter((r) => !q || [r.name, r.site, ...(r.ingredients || []), ...(r.cuisine || [])].join(' ').toLowerCase().includes(q));
@@ -941,13 +945,27 @@ function showAllSaved() {
   renderLibrary();
 }
 
+// Save holds LIBRARY_MAX recipes; asks before anything would be dropped for these.
+async function okToDrop(urls, ask) {
+  // Not loaded yet, and can't be: don't hold up the save (or a cart send) over it.
+  if (!library) library = await relay().library().then((r) => r.recipes, () => null);
+  const n = wouldDrop(library, urls);
+  if (!n) return true;
+  await painted();
+  return confirm(`Save is full, at ${LIBRARY_MAX} recipes. Saving ${n === 1 ? 'this drops the recipe' : `these drops the ${n} recipes`} you saved or picked longest ago, for both of you. ${ask}`);
+}
+const savedText = (text) => (library.length >= LIBRARY_WARN ? `${text} · ${Math.min(library.length, LIBRARY_MAX)} of ${LIBRARY_MAX} recipes` : text);
+// The relay drops the same ones, from the end of the same newest-first list.
+const withSaved = (saved) => [saved, ...(library || []).filter((r) => r.url !== saved.url)].slice(0, LIBRARY_MAX);
+
 async function saveRecipe(url) {
   const recipe = allKnownRecipes().get(url);
   if (!recipe) return;
   await guarded(null, async () => {
+    if (!await okToDrop([recipe.url], 'Save it anyway?')) return;
     const saved = (await relay().librarySave(withCook(recipe))).recipe;
-    library = [saved, ...(library || []).filter((r) => r.url !== saved.url)];
-    toast('Saved');
+    library = withSaved(saved);
+    toast(savedText('Saved'));
     route();
   });
 }
@@ -961,8 +979,9 @@ async function addByUrl() {
     setStatus(status, 'Reading recipe…');
     const r = await relay().recipe(url, true);
     if (!r.recipe) throw new Error(`No recipe found on that page (${r.reason}).`);
+    if (!await okToDrop([r.recipe.url], 'Save it anyway?')) return setStatus(status, '');
     const saved = (await relay().librarySave(r.recipe)).recipe;
-    library = [saved, ...(library || []).filter((x) => x.url !== saved.url)];
+    library = withSaved(saved);
     input.value = '';
     setStatus(status, `Added “${saved.name}”.`, 'ok');
     renderLibrary();
@@ -1024,6 +1043,7 @@ function renderSettings() {
   const form = $('#settings-form');
   for (const k of ['relayUrl', 'relayPassword']) form.elements[k].value = settings[k] || '';
   geminiSettings.refresh();
+  backupSettings.refresh();
   if (DEFAULT_RELAY_URL) form.elements.relayUrl.placeholder = DEFAULT_RELAY_URL;
   $('#relay-url-hint').hidden = !DEFAULT_RELAY_URL;
   const pf = $('#prefs-form');
@@ -1242,6 +1262,53 @@ const geminiSettings = mountSettings($('#gemini-settings'), {
   // A tapped button goes solid at once (the click listener above); it stays
   // solid only while what it did is still in effect.
   settle: (b, done) => { if (!done) b.classList.remove('on'); },
+});
+
+// Settings → Library backup: built by backup.js, the same block as in Rock ID
+// and Addonaut. The household's data is on the relay, so that's where a backup
+// is read from and restored to. No passwords, keys or Fred Meyer login in it.
+const backupSettings = mountBackup($('#backup-settings'), {
+  app: 'dinnercart',
+  cls: {
+    section: 'backup-block', intro: 'hint', row: 'actions', save: 'save', go: 'go', quiet: '',
+    confirm: 'confirm-box', check: 'inline-check', message: 'key-message', hint: 'hint',
+  },
+  intro: 'Back up and restore the household’s saved recipes, ratings, meal plan and settings with one file.',
+  blocked: () => (relayUrl() && settings.relayPassword ? '' : 'Set up the relay above first: that’s where the library is kept.'),
+  summary: async () => {
+    const [recipes, meals] = await Promise.all([library || relay().library().then((r) => r.recipes), planSaved || relay().plan().then((r) => r.meals)]);
+    return `${plural(recipes.length, 'recipe')} · ${plural(meals.length, 'planned meal')}`;
+  },
+  collect: async () => {
+    const r = relay();
+    const [saved, meals, shared, usual] = await Promise.all([r.library(), r.plan(), r.prefs(), r.usuals()]);
+    const { dailyIdeas, updatedAt, ...household } = shared.prefs || {}; // today's ideas aren't worth keeping
+    return { recipes: saved.recipes, meals: meals.meals, prefs: household, usuals: usual.usuals };
+  },
+  plan: async ({ recipes = [], meals = [], prefs: household = {}, usuals: products = {} }) => {
+    const backup = { recipes, meals, prefs: household, usuals: products };
+    const { added } = await relay().restore({ ...backup, dryRun: true });
+    const adds = [added.recipes && plural(added.recipes, 'recipe'), added.meals && plural(added.meals, 'planned meal')].filter(Boolean);
+    const hasSettings = Object.keys(household).length + Object.keys(products).length > 0;
+    return {
+      holds: `${plural(recipes.length, 'recipe')}, ${plural(meals.length, 'planned meal')}${hasSettings ? ' and the household settings' : ''}`,
+      adds,
+      option: hasSettings ? 'Also go back to this backup’s household settings: store, search defaults, shopping preferences, usual products and pantry' : '',
+      run: async (replaceSettings) => {
+        const now = await relay().restore({ ...backup, replaceSettings });
+        library = now.recipes;
+        plan = planSaved = now.meals;
+        usuals = now.usuals;
+        prefs = { ...prefs, ...now.prefs };
+        storage.savePrefs(prefs);
+        applySearchDefaults();
+        renderSettings();
+        const done = [now.added.recipes && plural(now.added.recipes, 'recipe'), now.added.meals && plural(now.added.meals, 'planned meal'), replaceSettings && 'the household settings'].filter(Boolean);
+        return done.length ? `Restored ${done.join(' and ')}.` : 'Nothing needed restoring.';
+      },
+    };
+  },
+  settle: (b) => b.classList.remove('on'),
 });
 
 async function findStores() {

@@ -398,6 +398,12 @@ body:not(.cook-open) .timers { bottom: 72px; }
 .confirm-box { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: 12px; }
 .confirm-box p { margin: 0; }
 .confirm-box[hidden], .gemini-block [hidden] { display: none; }
+.backup-block { display: grid; gap: 12px; }
+.backup-block > * { margin: 0; }
+.backup-block > [hidden], .backup-block .confirm-box [hidden] { display: none; }
+.backup-block .backup-row { flex-wrap: nowrap; }
+.backup-block .backup-row > button { flex: 1 1 auto; min-height: 44px; padding-left: 8px; padding-right: 8px; }
+.backup-block .key-message:empty { display: none; }
 .advanced summary { cursor: pointer; color: var(--basil); font-weight: 600; padding: 11px 0; }
 .advanced[open] { display: grid; gap: 12px; }
 .advanced .hint { margin: 0; }

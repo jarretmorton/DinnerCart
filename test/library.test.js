@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupByRecency, lastActivity, recencyGroup } from '../web/js/library.js';
+import { LIBRARY_MAX, fullnessNote, groupByRecency, lastActivity, recencyGroup, wouldDrop } from '../web/js/library.js';
+import { LIBRARY_MAX as RELAY_MAX } from '../relay/src/store.js';
 
 // Wednesday Oct 21 2026, local time; this week starts Monday Oct 19.
 const now = new Date(2026, 9, 21, 12);
@@ -29,4 +30,16 @@ test('groupByRecency uses the latest of save or pick, newest first, skips empty 
   const groups = groupByRecency(recipes, now);
   assert.deepEqual(groups.map((g) => g.title), ['This week', 'Older']);
   assert.deepEqual(groups[0].recipes.map((r) => r.name), ['old save, picked today', 'saved this week']);
+});
+
+test('warns before the library is full, and counts what saving would drop', () => {
+  assert.equal(LIBRARY_MAX, RELAY_MAX, 'the app and the relay agree on the limit');
+  assert.equal(fullnessNote(449), '');
+  assert.match(fullnessNote(450), /^450 of 500/);
+  assert.match(fullnessNote(500), /^Save is full/);
+  const full = Array.from({ length: 499 }, (_, i) => ({ url: `u${i}` }));
+  assert.equal(wouldDrop(full, ['new']), 0);
+  assert.equal(wouldDrop(full, ['new', 'new2', 'new2', 'u1']), 1);
+  assert.equal(wouldDrop([...full, { url: 'last' }], ['u1']), 0, 'saving one again drops nothing');
+  assert.equal(wouldDrop(null, ['new']), 0);
 });
