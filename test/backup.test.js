@@ -13,10 +13,10 @@ test('a backup reads back as it was written', async () => {
 
 test('the wrong file is refused by name', () => {
   const file = (o) => JSON.stringify(o);
-  assert.throws(() => readBackup('rockid', '{"app":"rock'), /isn't a Rock ID backup, or it's damaged/);
-  assert.throws(() => readBackup('rockid', file({ app: 'addonaut', version: 1 })), /from Addonaut, not Rock ID/);
-  for (const other of [{ sources: [], notes: [] }, null, [], { app: 'toString' }]) assert.throws(() => readBackup('rockid', file(other)), /isn't a Rock ID backup\. Nothing/);
-  assert.throws(() => readBackup('rockid', file({ app: 'rockid', version: 2 })), /newer Rock ID/);
+  assert.throws(() => readBackup('rockid', '{"app":"rock'), /isn't a RockID backup, or it's damaged/);
+  assert.throws(() => readBackup('rockid', file({ app: 'addonaut', version: 1 })), /from Addonaut, not RockID/);
+  for (const other of [{ sources: [], notes: [] }, null, [], { app: 'toString' }]) assert.throws(() => readBackup('rockid', file(other)), /isn't a RockID backup\. Nothing/);
+  assert.throws(() => readBackup('rockid', file({ app: 'rockid', version: 2 })), /newer RockID/);
 });
 
 const library = (items) => deviceLibrary({
