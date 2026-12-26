@@ -8,7 +8,7 @@ import { corsHeaders, requirePassword } from './auth.js';
 import { HttpError, errorResponse, json, readJson } from './http.js';
 import * as kroger from './kroger.js';
 import { fetchRecipe, searchMany } from './search.js';
-import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, planDelete, planList, planSave, prefsGet, prefsUpdate, usualSet, usualsGet } from './store.js';
+import { libraryDelete, libraryList, libraryPicked, libraryRate, librarySave, planDelete, planList, planSave, prefsGet, prefsUpdate, restoreBackup, usualSet, usualsGet } from './store.js';
 
 const routes = {
   'GET /health': async (_req, env) => ({
@@ -112,6 +112,9 @@ const routes = {
     const body = await readJson(req);
     return { usuals: await usualSet(env, body.key, body.product ?? null) };
   },
+
+  // Settings → Library backup: puts the household's data back as it was in a backup.
+  'POST /restore': async (req, env) => restoreBackup(env, await readJson(req)),
 };
 
 export async function handle(request, env) {

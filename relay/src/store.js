@@ -39,7 +39,7 @@ export async function urlKey(prefix, url) {
 // ---- library ----
 
 const LIBRARY_KEY = 'library';
-const LIBRARY_MAX = 500;
+export const LIBRARY_MAX = 500;
 
 // One shared list of saved recipes, whether saved by hand or automatically
 // when sent to the Fred Meyer cart. Each entry is a recipe plus:
@@ -183,28 +183,36 @@ export async function usualsGet(env) {
   return (await getJson(env, 'usuals')) || {};
 }
 
+const isProduct = (p) => Boolean(p && /^\d{6,14}$/.test(String(p.upc || '')) && str(p.description, 200));
+
+const cleanUsual = (product, at) => ({
+  upc: String(product.upc),
+  description: str(product.description, 200),
+  brand: str(product.brand, 80),
+  size: str(product.size, 40),
+  image: /^https:\/\//.test(product.image || '') ? product.image.slice(0, 500) : null,
+  at,
+});
+
+// Keep the most recent ones.
+function trimUsuals(usuals) {
+  const keys = Object.keys(usuals).sort((a, b) => (usuals[b].at || '').localeCompare(usuals[a].at || ''));
+  for (const old of keys.slice(MAX_USUALS)) delete usuals[old];
+}
+
 // product null forgets the item's usual.
 export async function usualSet(env, key, product) {
   const name = str(key, 80);
   if (!name) throw new HttpError(400, 'bad_usual', 'Missing item name.');
-  if (product !== null && !(product && /^\d{6,14}$/.test(String(product.upc || '')) && str(product.description, 200))) {
+  if (product !== null && !isProduct(product)) {
     throw new HttpError(400, 'bad_usual', 'A usual needs a product with a numeric UPC and a description.');
   }
   const usuals = await usualsGet(env);
   if (product === null) {
     delete usuals[name];
   } else {
-    usuals[name] = {
-      upc: String(product.upc),
-      description: str(product.description, 200),
-      brand: str(product.brand, 80),
-      size: str(product.size, 40),
-      image: /^https:\/\//.test(product.image || '') ? product.image.slice(0, 500) : null,
-      at: new Date().toISOString(),
-    };
-    // Keep the most recent ones.
-    const keys = Object.keys(usuals).sort((a, b) => (usuals[b].at || '').localeCompare(usuals[a].at || ''));
-    for (const old of keys.slice(MAX_USUALS)) delete usuals[old];
+    usuals[name] = cleanUsual(product, new Date().toISOString());
+    trimUsuals(usuals);
   }
   await putJson(env, 'usuals', usuals);
   return usuals;
@@ -214,13 +222,15 @@ export async function prefsGet(env) {
   return (await getJson(env, 'prefs')) || {};
 }
 
+const cleanPref = (value) => (Array.isArray(value) ? value.map((s) => s.trim()).filter(Boolean).slice(0, 300) : value);
+
 export async function prefsUpdate(env, patch) {
   const current = await prefsGet(env);
   for (const [key, value] of Object.entries(patch || {})) {
     const valid = PREF_FIELDS[key];
     if (!valid) throw new HttpError(400, 'bad_pref', `Unknown preference "${key}".`);
     if (!valid(value)) throw new HttpError(400, 'bad_pref', `Invalid value for "${key}".`);
-    current[key] = Array.isArray(value) ? value.map((s) => s.trim()).filter(Boolean).slice(0, 300) : value;
+    current[key] = cleanPref(value);
   }
   current.updatedAt = new Date().toISOString();
   await putJson(env, 'prefs', current);
@@ -261,12 +271,14 @@ function cleanMeal(meal) {
 
 const byDay = (a, b) => a.date.localeCompare(b.date) || a.pos - b.pos;
 
+const planCutoff = (now) => new Date(now.getTime() - PLAN_KEEP_DAYS * DAY * 1000).toISOString().slice(0, 10);
+
 // Add or change one meal (moving it is changing its date). Returns it and the plan.
 export async function planSave(env, meal, now = new Date()) {
   const clean = cleanMeal(meal);
   if (meal.id != null && !ID_RE.test(String(meal.id))) throw new HttpError(400, 'bad_meal', 'Bad meal id.');
   const id = meal.id ? String(meal.id) : crypto.randomUUID();
-  const cutoff = new Date(now.getTime() - PLAN_KEEP_DAYS * DAY * 1000).toISOString().slice(0, 10);
+  const cutoff = planCutoff(now);
   const entry = { id, ...clean, updatedAt: now.toISOString() };
   const meals = [...(await planList(env)).filter((m) => m.id !== id && m.date >= cutoff), entry].sort(byDay).slice(-PLAN_MAX);
   await putJson(env, PLAN_KEY, meals);
@@ -278,4 +290,109 @@ export async function planDelete(env, id) {
   const meals = list.filter((m) => m.id !== id);
   if (meals.length !== list.length) await putJson(env, PLAN_KEY, meals);
   return meals;
+}
+
+// ---- restore from a backup (Settings → Library backup). Puts the household's
+// recipes, plan, settings and usuals back exactly as they were in the file,
+// deleting anything added since. Everything is checked before anything is
+// written; dryRun stops there and only says what would change.
+
+const iso = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+
+// A saved recipe as it was: the recipe, when it was saved and picked, its rating.
+async function restoredRecipe(recipe) {
+  checkRecipe(recipe);
+  const out = { ...stripRecipe(recipe), id: (await sha256Hex(recipe.url)).slice(0, 16) };
+  for (const f of ['savedAt', 'lastPickedAt']) if (iso(recipe[f])) out[f] = iso(recipe[f]);
+  if (Number.isInteger(recipe.pickedCount) && recipe.pickedCount > 0) out.pickedCount = recipe.pickedCount;
+  if (FAMILY_RATINGS.includes(recipe.familyRating)) {
+    out.familyRating = recipe.familyRating;
+    if (iso(recipe.ratedAt)) out.ratedAt = iso(recipe.ratedAt);
+  }
+  return out;
+}
+
+function restoredMeal(meal) {
+  const clean = cleanMeal(meal);
+  if (!ID_RE.test(String(meal.id ?? ''))) throw new HttpError(400, 'bad_meal', 'Bad meal id.');
+  return { id: String(meal.id), ...clean, updatedAt: iso(meal.updatedAt) };
+}
+
+function restoredPrefs(prefs) {
+  const out = {};
+  // Today's ideas aren't settings: the ones in use stay.
+  for (const [key, valid] of Object.entries(PREF_FIELDS)) {
+    if (key !== 'dailyIdeas' && prefs[key] !== undefined && valid(prefs[key])) out[key] = cleanPref(prefs[key]);
+  }
+  return out;
+}
+
+function restoredUsuals(usuals) {
+  const out = {};
+  for (const [key, product] of Object.entries(usuals)) {
+    const name = str(key, 80);
+    if (name && isProduct(product)) out[name] = cleanUsual(product, iso(product.at));
+  }
+  trimUsuals(out);
+  return out;
+}
+
+const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isMap(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// How many entries come back, change and go when next replaces current.
+function countChanges(current, next, key) {
+  const was = new Map(current.map((x) => [x[key], x]));
+  const will = new Set(next.map((x) => x[key]));
+  return {
+    added: next.filter((x) => !was.has(x[key])).length,
+    changed: next.filter((x) => was.has(x[key]) && !same(was.get(x[key]), x)).length,
+    removed: current.filter((x) => !will.has(x[key])).length,
+  };
+}
+
+const uniqueBy = (list, key) => [...new Map(list.map((x) => [x[key], x])).values()];
+
+export async function restoreBackup(env, body, now = new Date()) {
+  const { recipes, meals, prefs, usuals, dryRun = false } = body || {};
+  // All four, so a file missing one can't wipe it.
+  if (!Array.isArray(recipes) || !Array.isArray(meals) || !isMap(prefs) || !isMap(usuals)) {
+    throw new HttpError(400, 'bad_backup', 'That backup is damaged: part of it is missing. Nothing was changed.');
+  }
+  const next = {
+    recipes: uniqueBy(await Promise.all(recipes.map(restoredRecipe)), 'url'),
+    meals: uniqueBy(meals.map(restoredMeal), 'id').sort(byDay).slice(-PLAN_MAX),
+    prefs: restoredPrefs(prefs),
+    usuals: restoredUsuals(usuals),
+  };
+  if (next.recipes.length > LIBRARY_MAX) {
+    throw new HttpError(400, 'library_full', `That backup holds ${next.recipes.length} recipes, and Save holds ${LIBRARY_MAX}. Nothing was changed.`);
+  }
+
+  const before = { recipes: await libraryList(env), meals: await planList(env), prefs: await prefsGet(env), usuals: await usualsGet(env) };
+  const changes = {
+    recipes: countChanges(await Promise.all(before.recipes.map(restoredRecipe)), next.recipes, 'url'),
+    meals: countChanges(before.meals.map(restoredMeal), next.meals, 'id'),
+    settings: !same(restoredPrefs(before.prefs), next.prefs) || !same(restoredUsuals(before.usuals), next.usuals),
+  };
+  if (dryRun) return { changes };
+
+  if (before.prefs.dailyIdeas) next.prefs.dailyIdeas = before.prefs.dailyIdeas;
+  next.prefs.updatedAt = now.toISOString();
+  // KV has no transactions: if a write fails, put back what was already replaced.
+  const written = [];
+  try {
+    for (const [part, key] of [['recipes', LIBRARY_KEY], ['meals', PLAN_KEY], ['prefs', 'prefs'], ['usuals', 'usuals']]) {
+      written.push([key, before[part]]);
+      await putJson(env, key, next[part]);
+    }
+  } catch (err) {
+    console.error(err);
+    const undone = await Promise.allSettled(written.map(([key, value]) => putJson(env, key, value)));
+    throw new HttpError(503, 'restore_failed', undone.every((r) => r.status === 'fulfilled')
+      ? 'The relay couldn’t save the backup, so everything was put back as it was. Try again in a minute.'
+      : 'The relay stopped partway, so some of the library is from the backup and some isn’t. Restore the same backup again in a minute to finish.');
+  }
+  return { changes, ...next };
 }

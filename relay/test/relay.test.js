@@ -424,3 +424,69 @@ test('the old widget link is gone, with or without its key', async () => {
   assert.equal(await status('GET', '/widget', 'hunter2'), 404);
   for (const method of ['GET', 'POST', 'DELETE']) assert.equal(await status(method, '/widget-link', 'hunter2'), 404);
 });
+
+async function household() {
+  const env = makeEnv();
+  const call = async (method, path, body) => {
+    const res = await handle(req(method, path, { body }), env);
+    return { status: res.status, ...(await res.json()) };
+  };
+  const recipe = (n, more) => ({ url: `https://x.example/${n}`, name: n, ingredients: ['1 egg'], ...more });
+  const { recipe: chili } = await call('POST', '/library', { recipe: recipe('chili', { cook: { v: 1, prep: [], steps: [{ text: 'Fry it.' }] } }) });
+  await call('POST', '/library/picked', { recipes: [recipe('orzo')] });
+  await call('POST', '/library/rating', { id: chili.id, rating: 'happy' });
+  await call('PUT', '/plan', { meal: { id: 'm1', date: '2099-01-05', title: 'Chili', recipeUrl: chili.url, recipeId: chili.id, pos: 1 } });
+  await call('PUT', '/prefs', { prefs: { pantry: ['salt'], servings: 2 } });
+  await call('PUT', '/usuals', { key: 'milk', product: { upc: '1111111111', description: 'Milk' } });
+  const read = async () => {
+    const { updatedAt, ...prefs } = (await call('GET', '/prefs')).prefs;
+    return { recipes: (await call('GET', '/library')).recipes, meals: (await call('GET', '/plan')).meals, prefs, usuals: (await call('GET', '/usuals')).usuals };
+  };
+  return { env, call, recipe, chili, read, backup: await read() };
+}
+const none = { added: 0, changed: 0, removed: 0 };
+
+test('restore: puts everything back exactly as it was, and a dry run changes nothing', async () => {
+  const { env, call, recipe, chili, read, backup } = await household();
+  assert.deepEqual((await call('POST', '/restore', { ...backup, dryRun: true })).changes, { recipes: none, meals: none, settings: false });
+
+  await call('POST', '/library/rating', { id: chili.id, rating: 'sad' });
+  await call('POST', '/library', { recipe: recipe('new') });
+  await call('DELETE', `/library?id=${backup.recipes.find((r) => r.name === 'orzo').id}`);
+  await call('PUT', '/plan', { meal: { id: 'm2', date: '2099-01-06', title: 'Soup' } });
+  const ideas = { date: '2026-12-26', ideas: ['x'] };
+  await call('PUT', '/prefs', { prefs: { servings: 6, easy: true, dailyIdeas: ideas } });
+  const messy = JSON.stringify([...env.DC_KV.map]);
+  const changes = { recipes: { added: 1, changed: 1, removed: 1 }, meals: { ...none, removed: 1 }, settings: true };
+  assert.deepEqual(await call('POST', '/restore', { ...backup, dryRun: true }), { status: 200, changes });
+  assert.equal(JSON.stringify([...env.DC_KV.map]), messy);
+
+  assert.deepEqual((await call('POST', '/restore', backup)).changes, changes);
+  assert.deepEqual(await read(), { ...backup, prefs: { ...backup.prefs, dailyIdeas: ideas } }, "only today's ideas stay");
+
+  env.DC_KV.map.clear(); // a new relay
+  await call('POST', '/restore', backup);
+  assert.deepEqual(await read(), backup);
+});
+
+test('restore: a bad file or a failed write leaves the household as it was', async () => {
+  const { env, call, backup } = await household();
+  const before = JSON.stringify([...env.DC_KV.map]);
+  const many = Array.from({ length: 501 }, (_, i) => ({ url: `https://y.example/${i}`, name: 'r', ingredients: [] }));
+  for (const bad of [{ recipes: undefined }, { meals: 'x' }, { prefs: [] }, { usuals: undefined }, { recipes: many },
+    { recipes: [{ url: 'javascript:1', ingredients: [] }] }, { meals: [{ id: 'm', date: 'no', title: 'x' }] }]) {
+    assert.equal((await call('POST', '/restore', { ...backup, ...bad })).status, 400);
+  }
+  assert.equal(JSON.stringify([...env.DC_KV.map]), before);
+
+  const put = env.DC_KV.put.bind(env.DC_KV);
+  let failed = false;
+  env.DC_KV.put = async (key, ...rest) => {
+    if (key === 'prefs' && !failed) { failed = true; throw new Error('KV down'); }
+    return put(key, ...rest);
+  };
+  const res = await call('POST', '/restore', { recipes: [], meals: [], prefs: {}, usuals: {} });
+  assert.equal(res.status, 503);
+  assert.match(res.error.message, /put back as it was/);
+  assert.equal(JSON.stringify([...env.DC_KV.map]), before);
+});

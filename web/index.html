@@ -106,6 +106,7 @@
         <label class="wide">Filter <input id="library-filter" placeholder="name, ingredient, site…"></label>
       </div>
       <div id="library-status" class="status" hidden></div>
+      <p id="library-full" class="notice" hidden></p>
       <div id="library"></div>
       <div class="card form add-by-link">
         <label class="wide">Add a recipe by link
@@ -215,6 +216,10 @@
         </label>
         <div class="wide actions"><button type="submit" class="save" id="prefs-save">Save household settings</button></div>
       </form>
+
+      <!-- Library backup is built by backup.js (mountBackup), the same in
+           DinnerCart, Rock ID and Addonaut. -->
+      <div class="card" id="backup-settings"></div>
     </section>
   </main>
 
