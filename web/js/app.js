@@ -11,7 +11,7 @@ import { summarizeNeeds } from './units.js';
 import { escapeHtml as h, money } from './util.js';
 import { IDEAS, generateIdeas, rotatePlaceholder, todayKey } from './suggestions.js';
 import { hydrateIcons, icon } from './icons.js';
-import { mountBackup, plural } from './backup.js';
+import { describeChanges, mountBackup, plural } from './backup.js';
 import { LIBRARY_MAX, LIBRARY_WARN, fullnessNote, groupByRecency, wouldDrop } from './library.js';
 import { readItemLink } from './links.js';
 import { addDays, cookNames, dayLabel, findSaved, isoDate, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekLabel, weekStart } from './plan.js';
@@ -1270,8 +1270,8 @@ const geminiSettings = mountSettings($('#gemini-settings'), {
 const backupSettings = mountBackup($('#backup-settings'), {
   app: 'dinnercart',
   cls: {
-    section: 'backup-block', intro: 'hint', row: 'actions', save: 'save', go: 'go', quiet: '',
-    confirm: 'confirm-box', check: 'inline-check', message: 'key-message', hint: 'hint',
+    section: 'backup-block', intro: 'hint', row: 'actions', save: 'save', go: 'go', drop: 'drop', quiet: '',
+    confirm: 'confirm-box', message: 'key-message', hint: 'hint',
   },
   intro: 'Back up and restore the household’s saved recipes, ratings, meal plan and settings with one file.',
   blocked: () => (relayUrl() && settings.relayPassword ? '' : 'Set up the relay above first: that’s where the library is kept.'),
@@ -1285,26 +1285,29 @@ const backupSettings = mountBackup($('#backup-settings'), {
     const { dailyIdeas, updatedAt, ...household } = shared.prefs || {}; // today's ideas aren't worth keeping
     return { recipes: saved.recipes, meals: meals.meals, prefs: household, usuals: usual.usuals };
   },
-  plan: async ({ recipes = [], meals = [], prefs: household = {}, usuals: products = {} }) => {
+  plan: async ({ recipes, meals, prefs: household, usuals: products }) => {
     const backup = { recipes, meals, prefs: household, usuals: products };
-    const { added } = await relay().restore({ ...backup, dryRun: true });
-    const adds = [added.recipes && plural(added.recipes, 'recipe'), added.meals && plural(added.meals, 'planned meal')].filter(Boolean);
-    const hasSettings = Object.keys(household).length + Object.keys(products).length > 0;
+    const { changes: c } = await relay().restore({ ...backup, dryRun: true });
+    const changes = [
+      ...describeChanges(c.recipes, 'recipe'),
+      ...describeChanges(c.meals, 'planned meal'),
+      c.settings && 'the household settings go back to the backup’s',
+    ].filter(Boolean);
     return {
-      holds: `${plural(recipes.length, 'recipe')}, ${plural(meals.length, 'planned meal')}${hasSettings ? ' and the household settings' : ''}`,
-      adds,
-      option: hasSettings ? 'Also go back to this backup’s household settings: store, search defaults, shopping preferences, usual products and pantry' : '',
-      run: async (replaceSettings) => {
-        const now = await relay().restore({ ...backup, replaceSettings });
+      holds: `${plural(recipes.length, 'recipe')}, ${plural(meals.length, 'planned meal')} and the household settings`,
+      changes,
+      loses: c.settings || [c.recipes, c.meals].some((x) => x.changed + x.removed > 0),
+      note: 'This changes it for everyone in your household.',
+      run: async () => {
+        const now = await relay().restore(backup);
         library = now.recipes;
         plan = planSaved = now.meals;
         usuals = now.usuals;
-        prefs = { ...prefs, ...now.prefs };
+        storage.savePrefs({}); // a setting the backup doesn't have goes back to its default
+        prefs = { ...storage.loadPrefs(), ...now.prefs };
         storage.savePrefs(prefs);
         applySearchDefaults();
         renderSettings();
-        const done = [now.added.recipes && plural(now.added.recipes, 'recipe'), now.added.meals && plural(now.added.meals, 'planned meal'), replaceSettings && 'the household settings'].filter(Boolean);
-        return done.length ? `Restored ${done.join(' and ')}.` : 'Nothing needed restoring.';
       },
     };
   },

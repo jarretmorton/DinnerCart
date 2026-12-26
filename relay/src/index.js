@@ -113,7 +113,7 @@ const routes = {
     return { usuals: await usualSet(env, body.key, body.product ?? null) };
   },
 
-  // Settings → Library backup: puts back what a backup has and the household doesn't.
+  // Settings → Library backup: puts the household's data back as it was in a backup.
   'POST /restore': async (req, env) => restoreBackup(env, await readJson(req)),
 };
 

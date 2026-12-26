@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupName, deviceLibrary, makeBackup, readBackup } from '../web/js/backup.js';
+import { backupName, deviceLibrary, describeChanges, makeBackup, readBackup } from '../web/js/backup.js';
 
 const at = new Date(2026, 11, 26, 9);
 
@@ -19,24 +19,27 @@ test('the wrong file is refused by name', () => {
   assert.throws(() => readBackup('rockid', file({ app: 'rockid', version: 2 })), /newer Rock ID/);
 });
 
-const library = (items, save) => deviceLibrary({
+const library = (items) => deviceLibrary({
   key: 'things', noun: 'thing', list: async () => items, valid: (x) => x.ok !== false,
-  save: save || (async (x) => { items.push(x); }),
+  replace: async (next) => { items.splice(0, items.length, ...next); },
 });
 
-test('restore adds what is missing and leaves the rest alone', async () => {
-  const items = [{ id: 'a', v: 'mine' }, { id: 'new' }];
-  const p = await library(items).plan({ things: [{ id: 'a', v: 'old' }, { id: 'b' }, { id: 'c', ok: false }, null] });
-  assert.equal(p.holds, '4 things');
-  assert.deepEqual(p.adds, ['1 thing']);
-  assert.match(p.note, /^2 things .* skipped/);
-  assert.equal(await p.run(), 'Restored 1 thing.');
-  assert.deepEqual(items, [{ id: 'a', v: 'mine' }, { id: 'new' }, { id: 'b' }]);
-  assert.deepEqual((await library(items).plan({ things: [{ id: 'b' }] })).adds, []);
+test('restore makes the library match the file, and says what that changes', async () => {
+  const items = [{ id: 'a', v: 'edited' }, { id: 'same' }, { id: 'new' }];
+  const p = await library(items).plan({ things: [{ id: 'a', v: 'old' }, { id: 'same' }, { id: 'b' }, { id: 'c' }, { id: 'd', ok: false }, null] });
+  assert.equal(p.holds, '6 things');
+  assert.deepEqual(p.changes, ['2 things come back', '1 thing goes back to how it was', '1 thing that isn’t in the backup is deleted']);
+  assert.equal(p.loses, true);
+  assert.match(p.note, /^2 things .* left out/);
+  await p.run();
+  assert.deepEqual(items, [{ id: 'a', v: 'old' }, { id: 'same' }, { id: 'b' }, { id: 'c' }]);
+  assert.deepEqual((await library(items).plan({ things: [...items] })).changes, []);
+  assert.equal((await library([]).plan({ things: items })).loses, false, 'nothing to lose on a new device');
 });
 
-test('running out of space says how far it got', async () => {
-  const items = [];
-  const p = await library(items, async (x) => { if (items.length) throw new Error('quota'); items.push(x); }).plan({ things: [{ id: 'a' }, { id: 'b' }] });
-  await assert.rejects(p.run(), /Restored 1 of 2 things/);
+test('a damaged file never empties the library', async () => {
+  const items = [{ id: 'a' }];
+  await assert.rejects(library(items).plan({}), /damaged/);
+  await assert.rejects(library(items).plan({ things: [{ id: 'b', ok: false }] }), /Nothing in that backup can be read/);
+  assert.deepEqual(describeChanges({ removed: 2 }, 'recipe'), ['2 recipes that aren’t in the backup are deleted']);
 });

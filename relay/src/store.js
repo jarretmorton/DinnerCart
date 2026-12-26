@@ -292,17 +292,16 @@ export async function planDelete(env, id) {
   return meals;
 }
 
-// ---- restore from a backup (Settings → Library backup). Adds what the
-// household doesn't have now and leaves the rest alone, so an old file can't
-// undo newer work. Household settings already chosen are only replaced when
-// replaceSettings is set. Everything is checked before anything is written;
-// dryRun stops there and only says what would be added.
+// ---- restore from a backup (Settings → Library backup). Puts the household's
+// recipes, plan, settings and usuals back exactly as they were in the file,
+// deleting anything added since. Everything is checked before anything is
+// written; dryRun stops there and only says what would change.
 
 const iso = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
-const lastUsed = (r) => [r.lastPickedAt, r.savedAt].filter(Boolean).sort().pop() || '';
 
 // A saved recipe as it was: the recipe, when it was saved and picked, its rating.
 async function restoredRecipe(recipe) {
+  checkRecipe(recipe);
   const out = { ...stripRecipe(recipe), id: (await sha256Hex(recipe.url)).slice(0, 16) };
   for (const f of ['savedAt', 'lastPickedAt']) if (iso(recipe[f])) out[f] = iso(recipe[f]);
   if (Number.isInteger(recipe.pickedCount) && recipe.pickedCount > 0) out.pickedCount = recipe.pickedCount;
@@ -313,81 +312,87 @@ async function restoredRecipe(recipe) {
   return out;
 }
 
-const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+function restoredMeal(meal) {
+  const clean = cleanMeal(meal);
+  if (!ID_RE.test(String(meal.id ?? ''))) throw new HttpError(400, 'bad_meal', 'Bad meal id.');
+  return { id: String(meal.id), ...clean, updatedAt: iso(meal.updatedAt) };
+}
 
-export async function restoreBackup(env, body, now = new Date()) {
-  const { recipes = [], meals = [], prefs = {}, usuals = {}, replaceSettings = false, dryRun = false } = body || {};
-  if (!Array.isArray(recipes) || !Array.isArray(meals) || !isMap(prefs) || !isMap(usuals)) {
-    throw new HttpError(400, 'bad_backup', "That backup isn't in a form the relay can read.");
-  }
-
-  const library = await libraryList(env);
-  const urls = new Set(library.map((r) => r.url));
-  const newRecipes = [];
-  for (const recipe of recipes) {
-    checkRecipe(recipe);
-    if (urls.has(recipe.url)) continue;
-    urls.add(recipe.url);
-    newRecipes.push(await restoredRecipe(recipe));
-  }
-  const total = library.length + newRecipes.length;
-  if (newRecipes.length && total > LIBRARY_MAX) {
-    throw new HttpError(409, 'library_full', `Restoring would make ${total} saved recipes, and Save holds ${LIBRARY_MAX}. Remove ${total - LIBRARY_MAX} first. Nothing was changed.`);
-  }
-
-  const plan = await planList(env);
-  const mealIds = new Set(plan.map((m) => m.id));
-  const cutoff = planCutoff(now);
-  const newMeals = [];
-  for (const meal of meals) {
-    const clean = cleanMeal(meal);
-    if (!ID_RE.test(String(meal.id ?? ''))) throw new HttpError(400, 'bad_meal', 'Bad meal id.');
-    const id = String(meal.id);
-    if (mealIds.has(id) || clean.date < cutoff) continue;
-    mealIds.add(id);
-    newMeals.push({ id, ...clean, updatedAt: iso(meal.updatedAt) || now.toISOString() });
-  }
-  // The plan keeps the latest PLAN_MAX; restored meals only take free places.
-  const addedMeals = newMeals.sort(byDay).slice(-Math.max(1, PLAN_MAX - plan.length));
-  if (plan.length >= PLAN_MAX) addedMeals.length = 0;
-  const added = { recipes: newRecipes.length, meals: addedMeals.length };
-  if (dryRun) return { added };
-
-  const nextPrefs = await prefsGet(env);
-  let prefsChanged = false;
+function restoredPrefs(prefs) {
+  const out = {};
+  // Today's ideas aren't settings: the ones in use stay.
   for (const [key, valid] of Object.entries(PREF_FIELDS)) {
-    if (key === 'dailyIdeas' || prefs[key] === undefined || !valid(prefs[key])) continue;
-    if (nextPrefs[key] !== undefined && !replaceSettings) continue;
-    nextPrefs[key] = cleanPref(prefs[key]);
-    prefsChanged = true;
+    if (key !== 'dailyIdeas' && prefs[key] !== undefined && valid(prefs[key])) out[key] = cleanPref(prefs[key]);
   }
-  const nextUsuals = await usualsGet(env);
-  let usualsChanged = false;
+  return out;
+}
+
+function restoredUsuals(usuals) {
+  const out = {};
   for (const [key, product] of Object.entries(usuals)) {
     const name = str(key, 80);
-    if (!name || !isProduct(product) || (Object.hasOwn(nextUsuals, name) && !replaceSettings)) continue;
-    nextUsuals[name] = cleanUsual(product, iso(product.at) || now.toISOString());
-    usualsChanged = true;
+    if (name && isProduct(product)) out[name] = cleanUsual(product, iso(product.at));
+  }
+  trimUsuals(out);
+  return out;
+}
+
+const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isMap(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// How many entries come back, change and go when next replaces current.
+function countChanges(current, next, key) {
+  const was = new Map(current.map((x) => [x[key], x]));
+  const will = new Set(next.map((x) => x[key]));
+  return {
+    added: next.filter((x) => !was.has(x[key])).length,
+    changed: next.filter((x) => was.has(x[key]) && !same(was.get(x[key]), x)).length,
+    removed: current.filter((x) => !will.has(x[key])).length,
+  };
+}
+
+const uniqueBy = (list, key) => [...new Map(list.map((x) => [x[key], x])).values()];
+
+export async function restoreBackup(env, body, now = new Date()) {
+  const { recipes, meals, prefs, usuals, dryRun = false } = body || {};
+  // All four, so a file missing one can't wipe it.
+  if (!Array.isArray(recipes) || !Array.isArray(meals) || !isMap(prefs) || !isMap(usuals)) {
+    throw new HttpError(400, 'bad_backup', 'That backup is damaged: part of it is missing. Nothing was changed.');
+  }
+  const next = {
+    recipes: uniqueBy(await Promise.all(recipes.map(restoredRecipe)), 'url'),
+    meals: uniqueBy(meals.map(restoredMeal), 'id').sort(byDay).slice(-PLAN_MAX),
+    prefs: restoredPrefs(prefs),
+    usuals: restoredUsuals(usuals),
+  };
+  if (next.recipes.length > LIBRARY_MAX) {
+    throw new HttpError(400, 'library_full', `That backup holds ${next.recipes.length} recipes, and Save holds ${LIBRARY_MAX}. Nothing was changed.`);
   }
 
-  // Newest first, so saving past the limit still drops the one used longest ago.
-  const nextLibrary = newRecipes.length ? [...library, ...newRecipes].sort((a, b) => lastUsed(b).localeCompare(lastUsed(a))) : library;
-  const nextPlan = addedMeals.length ? [...plan, ...addedMeals].sort(byDay) : plan;
-  if (newRecipes.length) await putJson(env, LIBRARY_KEY, nextLibrary);
-  if (addedMeals.length) await putJson(env, PLAN_KEY, nextPlan);
-  if (prefsChanged) {
-    nextPrefs.updatedAt = now.toISOString();
-    await putJson(env, 'prefs', nextPrefs);
-  }
-  if (usualsChanged) {
-    trimUsuals(nextUsuals);
-    await putJson(env, 'usuals', nextUsuals);
-  }
-  return {
-    added,
-    recipes: nextLibrary,
-    meals: nextPlan,
-    prefs: nextPrefs,
-    usuals: nextUsuals,
+  const before = { recipes: await libraryList(env), meals: await planList(env), prefs: await prefsGet(env), usuals: await usualsGet(env) };
+  const changes = {
+    recipes: countChanges(await Promise.all(before.recipes.map(restoredRecipe)), next.recipes, 'url'),
+    meals: countChanges(before.meals.map(restoredMeal), next.meals, 'id'),
+    settings: !same(restoredPrefs(before.prefs), next.prefs) || !same(restoredUsuals(before.usuals), next.usuals),
   };
+  if (dryRun) return { changes };
+
+  if (before.prefs.dailyIdeas) next.prefs.dailyIdeas = before.prefs.dailyIdeas;
+  next.prefs.updatedAt = now.toISOString();
+  // KV has no transactions: if a write fails, put back what was already replaced.
+  const written = [];
+  try {
+    for (const [part, key] of [['recipes', LIBRARY_KEY], ['meals', PLAN_KEY], ['prefs', 'prefs'], ['usuals', 'usuals']]) {
+      written.push([key, before[part]]);
+      await putJson(env, key, next[part]);
+    }
+  } catch (err) {
+    console.error(err);
+    const undone = await Promise.allSettled(written.map(([key, value]) => putJson(env, key, value)));
+    throw new HttpError(503, 'restore_failed', undone.every((r) => r.status === 'fulfilled')
+      ? 'The relay couldn’t save the backup, so everything was put back as it was. Try again in a minute.'
+      : 'The relay stopped partway, so some of the library is from the backup and some isn’t. Restore the same backup again in a minute to finish.');
+  }
+  return { changes, ...next };
 }

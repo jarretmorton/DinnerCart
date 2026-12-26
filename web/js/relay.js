@@ -55,8 +55,8 @@ export function createRelay({ url, password, fetchImpl = globalThis.fetch.bind(g
     // meal: {id?, date, title, cook, recipeUrl, recipeId, pos}; returns {meal, meals}.
     planSave: (meal) => call('PUT', '/plan', { meal }),
     planDelete: (id) => call('DELETE', `/plan?id=${encodeURIComponent(id)}`),
-    // backup: {recipes, meals, prefs, usuals, replaceSettings, dryRun}; returns {added, recipes, meals, prefs, usuals}
-    // (dryRun: only {added}, and nothing changes).
+    // backup: {recipes, meals, prefs, usuals, dryRun}; returns {changes, recipes, meals, prefs, usuals}
+    // (dryRun: only {changes}, and nothing is written).
     restore: (backup) => call('POST', '/restore', backup),
     prefs: () => call('GET', '/prefs'),
     prefsUpdate: (prefs) => call('PUT', '/prefs', { prefs }),

@@ -173,7 +173,7 @@ Everything under Household is saved on the relay, so both of you share it. The r
 
 **Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
 
-**Library backup** (the last card in Settings) saves the household's recipes, ratings, Cook steps, meal plan and household settings to one file. It holds no passwords, keys or Fred Meyer login. **Restore from backup** says what it would add, asks, then adds only what isn't there now. Household settings you've already chosen stay unless you tick the box to go back to the backup's. The relay holds the only other copy, so make a backup now and then.
+**Library backup** (the last card in Settings) saves the household's recipes, ratings, Cook steps, meal plan and household settings to one file. It holds no passwords, keys or Fred Meyer login. **Restore from backup** puts all of that back exactly as it was in the file, for the whole household. It says what comes back, what changes and what is deleted, and asks first. The relay holds the only other copy, so make a backup now and then.
 
 Save holds 500 recipes. From 450 the Save tab says how full it is, and once it's full the app asks before a new recipe pushes out the one saved or picked longest ago.
 
@@ -436,7 +436,7 @@ All routes need `X-Relay-Password`, except the OAuth callback.
 | `GET/PUT /prefs` | `{prefs: {store, pantry, leaveOut, shoppingPrefs, modality, minRating, maxMinutes, servings, easy, easyMaxIngredients, easyMaxSteps, dailyIdeas}}` | shared household settings |
 | `GET /usuals` | | `{usuals: {item name: {upc, description, brand, size, image, at}}}` |
 | `PUT /usuals` | `{key, product}` (`product: null` forgets it) | sets one item's usual product (keeps the latest 300) |
-| `POST /restore` | `{recipes, meals, prefs, usuals, replaceSettings?, dryRun?}` | restores a backup: adds what's missing, never overwrites (except prefs and usuals with `replaceSettings`); refuses to go past 500 recipes; returns `{added, recipes, meals, prefs, usuals}`, or only `{added}` for `dryRun`, which changes nothing |
+| `POST /restore` | `{recipes, meals, prefs, usuals, dryRun?}` | restores a backup: replaces all four with the file's (all are required), and puts them back if a write fails; returns `{changes, recipes, meals, prefs, usuals}`, or only `{changes}` for `dryRun`, which writes nothing |
 
 The library stores each recipe's URL, ingredients and metadata, plus the
 app's own rewritten Cook steps once someone has opened Cook. It never stores
