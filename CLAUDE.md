@@ -22,6 +22,16 @@ the change.
   the resolved one. Use the variables, never hard-coded colors, so both modes keep working.
 - Type: Fraunces (`--serif`) for the brand, headings, legends and tappable
   labels; Inter (`--sans`) for everything else. Both are self-hosted in `web/fonts/`.
+- Sizes: one set, the same as HarkenJot's, as variables at the top of
+  `web/styles.css`. Never write a new number.
+  - Text (`--fs-*`): 11, 12, 14, 16, 20, 24. Buttons (`--btn-*`): 28 for small
+    ones on cards and lists, 36 for the rest, 44 for fields, a button beside a
+    field, and Search/Suggest/New. Icons (`--icon-*`): 16, and 20 in tabs, the
+    gear, arrows and faces.
+  - Exceptions: Cook's prep list and steps (read from across the counter), the
+    phone tabs (52px), and the shopping list's product menus (36px).
+  - Buttons shorter than 44px take taps up to 44px high in an invisible
+    `::after`. It reaches 3px out at the sides, so keep buttons 6px apart.
 - Shapes: pill buttons, 18px card radius, 12px fields, dashed
   `--rule` lines as dividers.
 - Buttons say what they do by color: green moves you forward, lemon keeps, red
@@ -70,7 +80,7 @@ The header follows HarkenJot's pattern, which the apps call **Friendly**:
   name. The whole banner stays pinned (a brand row that scrolled away was
   tried in v1.51.0 and taken out in v1.51.1).
 - The tagline matches the manifest and meta description: "Find recipes and
-  fill your shopping cart."
+  fill your cart."
 
 ## Before pushing
 
