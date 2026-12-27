@@ -18,10 +18,11 @@ recipe into easy, scaled, step-by-step instructions with timers.
   <img width="200" alt="Search results: a picked recipe with Pick, Save and Cook" src="docs/screenshots/search.png"/>
   <img width="200" alt="Pick: shopping list matched to Fred Meyer products, ready to send" src="docs/screenshots/pick.png"/>
   <img width="200" alt="Cook: Before you start ticked off, the current step, and a running timer" src="docs/screenshots/cook.png"/>
+  <img width="200" alt="Plan: the week's dinners by day, with who is cooking each one" src="docs/screenshots/plan.png"/>
 </p>
 
 <sub>In the order you use it: Search (night mode), a recipe card, the matched
-shopping list, and Cook.
+shopping list, Cook, and the week's Plan.
 Sample data; the food pictures are illustrations standing in for recipe and
 product photos. Retake them with `docs/screenshots/make/take.mjs`.</sub>
 

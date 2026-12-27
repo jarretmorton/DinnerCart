@@ -5,7 +5,7 @@
 //   npm run serve                       # the site on http://localhost:8080
 //   node docs/screenshots/make/take.mjs # needs Playwright (npm i -g playwright)
 //
-// Writes search.png, search-night.png, cook.png and pick.png to docs/screenshots/.
+// Writes search.png, search-night.png, cook.png, pick.png and plan.png to docs/screenshots/.
 // Set APP_URL to use another address; CHROMIUM to use a specific browser binary.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -126,7 +126,8 @@ function gemini(body) {
 
 function relay(method, path, body) {
   if (path === '/prefs') return { prefs: { store: { locationId: '70100123', name: 'Fred Meyer Hawthorne', address: '3805 SE Hawthorne Blvd, Portland, OR' }, servings: 4, maxMinutes: 45, pantry: ['salt', 'black pepper', 'olive oil'], leaveOut: ['mushrooms'], minRating: 4 } };
-  if (path === '/library') return method === 'GET' ? { recipes: [] } : { recipe: body.recipe };
+  if (path === '/plan') return { meals: MEALS };
+  if (path === '/library') return method === 'GET' ? { recipes: SAVED } : { recipe: body.recipe };
   if (path === '/kroger/status') return { connected: true };
   if (path === '/kroger/products') return { results: Object.fromEntries(body.terms.map((t) => [t, (PRODUCTS[t] || []).map(normalizeProduct)])) };
   if (path === '/search') return { results: Object.keys(RECIPES).map((url) => ({ url, title: RECIPES[url].name })) };
@@ -134,6 +135,9 @@ function relay(method, path, body) {
   return {};
 }
 
+const urls = Object.keys(RECIPES);
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + n); return new Intl.DateTimeFormat('en-CA').format(d); };
+let SAVED = [], MEALS = [];
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
@@ -152,14 +156,15 @@ await page.route('https://generativelanguage.googleapis.com/**', async (route) =
 await page.route('https://img.test/**', (route) => route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: readFileSync(`${DIR}${new URL(route.request().url()).pathname.slice(1)}`) }));
 
 const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
-const scrollTo = (sel) => page.evaluate((s) => { const el = document.querySelector(s); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 12); }, sel);
+const scrollTo = (sel) => page.evaluate((s) => { const el = document.querySelector(s); const m = document.querySelector('main'); m.scrollTo(0, el.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 12); }, sel);
 
+await page.addInitScript(() => { if (!localStorage['dinnercart.settings']) { localStorage['gemini.apiKey'] = 'AIzaSample-not-a-real-key-rstu'; localStorage['dinnercart.settings'] = JSON.stringify({ relayUrl: 'https://relay.test', relayPassword: 'pw' }); } });
 await page.goto(APP);
-await page.evaluate(() => localStorage.setItem('dinnercart.settings', JSON.stringify({ relayUrl: 'https://relay.test', relayPassword: 'pw', geminiKey: 'key' })));
-await page.reload();
 await page.waitForTimeout(800);
 
 // Search
+await page.evaluate(() => { location.hash = '#find'; });
+await page.waitForTimeout(400);
 await page.fill('[name=wants]', 'something cozy with chicken');
 await page.check('#criteria [name=easy]', { force: true });
 await page.click('#search-btn');
@@ -173,7 +178,7 @@ await page.waitForTimeout(300);
 await shot('search');
 
 await page.emulateMedia({ colorScheme: 'dark' });
-await page.evaluate(() => window.scrollTo(0, 0));
+await page.evaluate(() => document.querySelector('main').scrollTo(0, 0));
 await page.waitForTimeout(300);
 await shot('search-night');
 await page.emulateMedia({ colorScheme: 'light' });
@@ -203,6 +208,14 @@ await page.waitForTimeout(500);
 await scrollTo('#cart');
 await page.waitForTimeout(300);
 await shot('pick');
+
+// Plan
+SAVED = urls.map((u, i) => ({ ...RECIPES[u], id: `r${i}`, savedAt: new Date(Date.now() - i * 864e5).toISOString(), lastPickedAt: null, familyRating: ['happy', 'meh', 'happy', null][i] }));
+MEALS = [[0, 0, 'Sam'], [1, 3, 'Alex'], [2, null, 'Sam'], [4, 1, 'Alex'], [6, 2, 'Sam']].map(([n, i, cook], pos) => ({ id: `m${pos}`, date: day(n), title: i === null ? 'Leftovers' : RECIPES[urls[i]].name, cook, pos, recipeUrl: i === null ? null : urls[i], recipeId: i === null ? null : `r${i}`, updatedAt: new Date().toISOString() }));
+await page.goto(APP + '#plan');
+await page.reload();
+await page.waitForTimeout(900);
+await shot('plan');
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
