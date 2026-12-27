@@ -20,13 +20,14 @@ export const weekDays = (start) => Array.from({ length: 7 }, (_, i) => addDays(s
 // "Sun, Dec 27, 2026", the same as the date headings in HarkenJot's Library.
 export const dayLabel = (iso) => parseDate(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
-// "Dec 7 – 13", or "Dec 28 – Jan 3" across a month.
+// "Dec 7 – 13, 2026", or "Dec 28 – Jan 3, 2027" across a month. The year is the
+// last day's: both years in a week that crosses them wrap on a phone.
 export function weekLabel(start) {
   const a = parseDate(start);
   const b = parseDate(addDays(start, 6));
-  const md = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const sameMonth = a.getMonth() === b.getMonth();
-  return `${md(a)} – ${sameMonth ? b.getDate() : md(b)}`;
+  return `${md(a)} – ${sameMonth ? b.getDate() : md(b)}, ${b.getFullYear()}`;
 }
 
 // One day's meals, in the order they were put there.

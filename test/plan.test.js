@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, cookNames, findSaved, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekStart, dayLabel } from '../web/js/plan.js';
+import { addDays, cookNames, findSaved, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekStart, dayLabel, weekLabel } from '../web/js/plan.js';
 import { sentenceCase } from '../web/js/suggestions.js';
 
 test('weeks start on Monday, in local dates', () => {
@@ -73,4 +73,10 @@ test('days carry the weekday and year, as in HarkenJot; ideas are shown with a c
   assert.equal(dayLabel('2026-12-27'), 'Sun, Dec 27, 2026');
   assert.equal(sentenceCase('cozy one-pan chicken'), 'Cozy one-pan chicken');
   assert.equal(sentenceCase('15-minute shrimp'), '15-minute shrimp');
+});
+
+test('the week heading carries the year of its last day', () => {
+  assert.equal(weekLabel('2026-12-07'), 'Dec 7 – 13, 2026');
+  assert.equal(weekLabel('2026-11-30'), 'Nov 30 – Dec 6, 2026');
+  assert.equal(weekLabel('2026-12-28'), 'Dec 28 – Jan 3, 2027');
 });
