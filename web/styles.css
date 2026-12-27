@@ -519,3 +519,8 @@ body:not(.cook-open) .timers { bottom: 72px; }
   /* Centred, the brand would reach the gear. */
   .brand { align-self: flex-start; max-width: calc(100% - 44px); }
 }
+
+/* The device's "reduce motion" setting: nothing slides, fades or spins. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
