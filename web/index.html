@@ -10,7 +10,7 @@
     basil leaf and a lemon for list bullets. icon.svg is the master; favicon-32.png
     covers browsers that ignore SVG favicons, and apple-touch-icon.png is
     separate because iOS does not use SVG favicons for Add to Home Screen.
-    icon-192.png and icon-512.png are for the manifest (Android home screen).
+    icon-android-192.png and icon-android-512.png are for the manifest (Android home screen).
   -->
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -128,8 +128,8 @@
         <p class="wide hint">Gives the dinners (names, days, who's cooking and minutes) to the DroidWidgets app on this phone. Nothing goes online.</p>
         <p class="wide" id="droid-status"></p>
         <div class="wide actions">
-          <button type="button" class="drop" id="droid-off" hidden>Turn off</button>
           <button type="button" class="go" id="droid-send"><span id="droid-send-label">Turn on</span></button>
+          <button type="button" class="drop" id="droid-off" hidden>Turn off</button>
         </div>
       </div>
 

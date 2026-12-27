@@ -460,7 +460,7 @@ MIT. See [LICENSE](LICENSE). The fonts and borrowed icons keep their own license
 ## Credits
 
 - Fonts: [Fraunces](https://github.com/undercasetype/Fraunces) and [Inter](https://github.com/rsms/inter), both under the SIL Open Font License, self-hosted in `web/fonts/`.
-- Icons: drawn for DinnerCart, except the three family-rating faces (mood-happy, mood-empty, mood-sad), which are from [Tabler Icons](https://tabler.io/icons) (MIT License, © 2020-2024 Paweł Kuna).
+- Icons: drawn for DinnerCart, except the three family-rating faces (mood-happy, mood-empty, mood-sad) and the warning sign (alert-triangle), which are from [Tabler Icons](https://tabler.io/icons) (MIT License, © 2020-2024 Paweł Kuna).
 
 ## Build plan status
 
