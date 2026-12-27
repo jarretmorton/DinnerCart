@@ -42,6 +42,8 @@ const PATHS = {
   'chevron-down': '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
   'chevron-left': '<path d="M14.5 6.5 9 12l5.5 5.5"/>',
   'chevron-right': '<path d="M9.5 6.5 15 12l-5.5 5.5"/>',
+  // Tabler Icons alert-triangle (MIT License, (c) 2020-2024 Paweł Kuna, https://tabler.io/icons).
+  warning: '<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636-2.87l-8.106-13.536a1.914 1.914 0 0 0-3.274 0z"/><path d="M12 16h.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.1"/>',
 };
 

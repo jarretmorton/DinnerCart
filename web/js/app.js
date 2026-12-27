@@ -511,7 +511,7 @@ function itemRow(item) {
           // Lemon tags for what's worth noticing: a sale, the household's usual.
           p.price && `${h(money(p.promoPrice || p.price))}${p.promoPrice ? ' <span class="tag">sale</span>' : ''}`,
           p.aisle && h(p.aisle),
-          p.inStock === false && h('⚠ out of stock'),
+          p.inStock === false && `${icon('warning')} out of stock`,
           item.reason && !/^your usual$/i.test(item.reason) && h(item.reason),
           p.usual && '<span class="tag">your usual</span>',
         ].filter(Boolean).join(' · ')}</div>` : ''}
@@ -1188,7 +1188,7 @@ async function savePrefsRemote(patch) {
   storage.savePrefs(prefs);
 }
 
-const line = (ok, text) => `<li>${ok ? '✅' : '⚠️'} ${h(text)}</li>`;
+const line = (ok, text) => `<li class="${ok ? 'ok' : 'bad'}">${ok ? icon('check', { label: 'OK' }) : icon('warning', { label: 'Problem' })} <span>${h(text)}</span></li>`;
 const OK_TEST = ['Reply with {"ok": true}.', { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } }, required: ['ok'] }];
 
 async function diagnose() {
