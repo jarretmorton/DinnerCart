@@ -17,7 +17,8 @@ export const addDays = (iso, n) => {
 export const weekStart = (iso) => addDays(iso, -((parseDate(iso).getDay() + 6) % 7));
 export const weekDays = (start) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
 
-export const dayLabel = (iso) => parseDate(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+// "Sun, Dec 27, 2026", the same as the date headings in HarkenJot's Library.
+export const dayLabel = (iso) => parseDate(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 // "Dec 7 – 13", or "Dec 28 – Jan 3" across a month.
 export function weekLabel(start) {
