@@ -143,7 +143,7 @@ body:has(#tray:not([hidden]), #timers:not([hidden])) .view { padding-bottom: 76p
 
 /* Only the page under the banner scrolls, on every device, like the other apps:
    pulled past its end, it bounces and the banner stays still. */
-body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100vh; height: 100svh; overflow: hidden; }
 .top { flex-shrink: 0; }
 main { flex: 1; min-height: 0; width: 100%; overflow-y: auto; padding-inline: max(16px, (100% - 868px) / 2); }
 main:focus { outline: none; }
