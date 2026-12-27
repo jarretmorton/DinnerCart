@@ -62,8 +62,8 @@ function setStatus(el, text, kind = 'busy') {
   el.textContent = text || '';
 }
 
-// What scrolls: <main> with a mouse, the whole page on a phone (see styles.css).
-const scroller = () => (getComputedStyle($('main')).overflowY === 'auto' ? $('main') : window);
+// Only <main> scrolls, under the banner (see styles.css).
+const scroller = () => $('main');
 
 let toastTimer;
 // Messages sit at the bottom, above whatever is pinned there: the picked bar,
@@ -203,7 +203,7 @@ function route() {
   if (view === 'settings') renderSettings();
   renderTray(view);
   // So Page Down and Space scroll the page after a tap on a tab.
-  if (scroller() !== window && !$('main').contains(document.activeElement)) $('main').focus({ preventScroll: true });
+  if (!$('main').contains(document.activeElement)) $('main').focus({ preventScroll: true });
 }
 
 function renderTray(view = location.hash.slice(1)) {

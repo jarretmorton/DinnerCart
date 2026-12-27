@@ -64,9 +64,9 @@ the change.
 - Asking first: `ask()` in `web/js/dialog.js`, never the browser's `confirm()`.
   The title is the question, the button names the action.
 - Messages (`toast()`) sit at the bottom, above anything pinned there.
-- Scrolling: with a mouse, only `<main>` scrolls, under the banner, with a slim
-  scrollbar like HarkenJot's. Phones scroll the whole page. Scroll through
-  `scroller()` in `app.js`, never `window`.
+- Scrolling: only `<main>` scrolls, under the banner, on phones too, so a hard
+  scroll bounces the page and never the banner. With a mouse it has a slim
+  scrollbar like HarkenJot's. Scroll through `scroller()` in `app.js`, never `window`.
 - Icons: line icons from `web/js/icons.js` (`icon('name')`, or
   `data-icon="name"` in HTML). Don't use emoji in the UI; add a new icon in the
   same style instead (24px grid, 1.75 stroke, round caps, currentColor).

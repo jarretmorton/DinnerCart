@@ -136,19 +136,20 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0 0 4px; }
   font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; pointer-events: none;
 }
 
-main { max-width: 900px; margin: 0 auto; padding: 16px 16px 0; }
+main { padding: 16px 16px 0; }
 /* Room under the last card, and more while something is pinned over it. */
 .view { padding-bottom: 16px; }
 body:has(#tray:not([hidden]), #timers:not([hidden])) .view { padding-bottom: 76px; }
 
-/* With a mouse, only the page under the banner scrolls, with a slim scrollbar,
-   like HarkenJot. Phones keep the browser's own scrolling, so its address bar
-   still slides away. scroller() in app.js finds whichever one scrolls. */
+/* Only the page under the banner scrolls, on every device, like the other apps:
+   pulled past its end, it bounces and the banner stays still. */
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.top { flex-shrink: 0; }
+main { flex: 1; min-height: 0; width: 100%; overflow-y: auto; padding-inline: max(16px, (100% - 868px) / 2); }
+main:focus { outline: none; }
+/* With a mouse, a slim scrollbar like HarkenJot's; the column allows for its 8px. */
 @media (hover: hover) and (pointer: fine) {
-  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
-  .top { flex-shrink: 0; }
-  main { flex: 1; min-height: 0; width: 100%; max-width: none; overflow-y: auto; padding-inline: max(16px, (100% - 8px - 868px) / 2); }
-  main:focus { outline: none; }
+  main { padding-inline: max(16px, (100% - 8px - 868px) / 2); }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: var(--tray); }
   ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; }
@@ -328,7 +329,6 @@ a.ext { display: inline-flex; align-items: center; gap: 2px; }
 .toast.error { background: var(--bad); color: #fff; }
 
 /* Cook: full-page steps over the app. */
-body.cook-open { overflow: hidden; }
 .cook { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
 .cook-sheet { max-width: 720px; margin: 0 auto; padding: 0 16px 140px; }
 .cook-head {
