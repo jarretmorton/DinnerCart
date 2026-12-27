@@ -69,8 +69,11 @@ const shuffle = (list) => {
   return a;
 };
 
+// Ideas are written lowercase; shown, they start with a capital.
+export const sentenceCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
 // Cycle `input`'s placeholder through getList() every `ms`. Returns
-// current() for the suggestion now showing (without the "e.g." prefix).
+// current() for the suggestion now showing.
 export function rotatePlaceholder(input, getList, ms = 3500) {
   let order = [];
   let i = 0;
@@ -82,8 +85,8 @@ export function rotatePlaceholder(input, getList, ms = 3500) {
       order = shuffle(list);
       i = 0;
     }
-    current = order[i++];
-    input.placeholder = `e.g. ${current}`;
+    current = sentenceCase(order[i++]);
+    input.placeholder = current;
   };
   show();
   setInterval(() => {

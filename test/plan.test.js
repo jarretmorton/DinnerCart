@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, cookNames, findSaved, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekStart } from '../web/js/plan.js';
+import { addDays, cookNames, findSaved, mealFrom, mealsOn, recipesByRecentPick, weekDays, weekStart, dayLabel } from '../web/js/plan.js';
+import { sentenceCase } from '../web/js/suggestions.js';
 
 test('weeks start on Monday, in local dates', () => {
   assert.equal(weekStart('2026-12-06'), '2026-11-30', 'Sunday belongs to the week before');
@@ -66,4 +67,10 @@ test('the Add list puts the most recently picked first, then the rest by when sa
   assert.equal(recipesByRecentPick(saved, 'picked last month').length, 4, 'a chosen recipe keeps the whole list');
   assert.deepEqual(recipesByRecentPick(null), []);
   assert.equal(saved[0].name, 'Saved long ago', 'the library itself is not reordered');
+});
+
+test('days carry the weekday and year, as in HarkenJot; ideas are shown with a capital', () => {
+  assert.equal(dayLabel('2026-12-27'), 'Sun, Dec 27, 2026');
+  assert.equal(sentenceCase('cozy one-pan chicken'), 'Cozy one-pan chicken');
+  assert.equal(sentenceCase('15-minute shrimp'), '15-minute shrimp');
 });

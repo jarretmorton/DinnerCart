@@ -36,7 +36,9 @@ the change.
     have the same sizes and spacing in both apps, each in its own typefaces and
     colors; change them together. The Appearance switch is the one kept different.
 - Shapes: pill buttons, 18px card radius, 12px fields, dashed
-  `--rule` lines as dividers.
+  `--rule` lines as dividers. The Plan's days are the exception: a solid 2px `--line` under each, and dates
+  like "Sun, Dec 27, 2026", the same as HarkenJot's Library.
+- Example text in fields starts with a capital, with no "e.g.".
 - Buttons say what they do by color: green moves you forward, lemon keeps, red
   discards.
   - `go` (basil green) moves you forward: search, pick, cook, match, send,
