@@ -1,19 +1,17 @@
 # DinnerCart
 
-<img width="120" height="120" alt="DinnerCart app icon" src="web/icon.svg"/>
+<img width="120" height="120" alt="DinnerCart icon" src="web/icon.svg"/>
+
+**Find recipes and fill your cart**
+
+**[Open DinnerCart →](https://jarretmorton.github.io/DinnerCart/)** This is our household's copy, and it needs our password.
+[Run your own](#run-your-own-dinnercart) for yours: it's all free tiers.
 
 A personal web app for our household: describe what you feel like eating, get
 free recipes from the web, pick a few, and DinnerCart matches the ingredients
 to Fred Meyer products and adds them to our shared Fred Meyer cart. Checkout
 happens in the Fred Meyer app. When it's time to cook, **Cook** turns any
 recipe into easy, scaled, step-by-step instructions with timers.
-
-- App: <https://jarretmorton.github.io/DinnerCart/>
-- Relay: `https://dinnercart-relay.jarret-morton.workers.dev`
-
-Want it for your household? Each household runs its own copy: its own site,
-relay, Fred Meyer login, shared recipes, meal plan and password. It's all free tiers.
-See [Run your own DinnerCart](#run-your-own-dinnercart).
 
 <p>
   <img width="200" alt="Search: the form with Easy on, and recipe results with a reason each one fits" src="docs/screenshots/search-night.png"/>
@@ -26,178 +24,6 @@ See [Run your own DinnerCart](#run-your-own-dinnercart).
 shopping list, and Cook.
 Sample data; the food pictures are illustrations standing in for recipe and
 product photos. Retake them with `docs/screenshots/make/take.mjs`.</sub>
-
-```
- Browser (GitHub Pages, /web)                     Cloudflare Worker (/relay)
- ───────────────────────────                      ──────────────────────────
- criteria ─► Gemini: 3 search queries
-          ─────────────────────────────────────► /search  ─► Brave Search
-          ─────────────────────────────────────► /recipe  ─► recipe page → JSON-LD
- filter (time, rating, leave-out, Easy)                      (cached in KV)
-          ─► Gemini: rank, user picks
- ingredients ─► Gemini: normalize lines
-          ─────────────────────────────────────► /kroger/products ─► Kroger API
-          ─► Gemini: choose product + count
- review screen (swap / remove / qty)
-          ─────────────────────────────────────► /kroger/cart ─► PUT /cart/add
- Cook: the page's own steps ─► Gemini: easy steps, checked
-          ─────────────────────────────────────► /library (kept with saved recipes)
- Plan: the week's dinners, who's cooking
-          ─────────────────────────────────────► /plan
-```
-
-The relay exists because browsers can't call Brave or recipe sites directly
-(CORS), and the Kroger client secret can't live in a public web page. Every
-relay request needs the relay password in the `X-Relay-Password` header. The
-only exception is the Kroger OAuth callback, which is authenticated by a
-single-use `state` value.
-
-## Repository layout
-
-| Path | What |
-|---|---|
-| `web/` | The static site. Plain HTML and ES modules, no build step. |
-| `web/js/app.js` | UI controller: views, events, settings. |
-| `web/js/resolver.js` | Ingredient resolver (normalize → pantry → merge → search → pick → package count). Shared with the eval. |
-| `web/js/units.js` | Unit conversion and Kroger size parsing (`"6 ct / 12 fl oz"`, `"1/2 gal"`…). |
-| `web/js/recipes.js` | Query generation (Search, Suggest and New), structured filters, Gemini ranking. |
-| `web/js/gemini.js` | Gemini client, shared with Rock ID and Addonaut (the same file in each repo): the shared key, the model, errors, Test, setup links, and the Gemini section of Settings (`mountSettings`), so it looks and reads the same in all three. |
-| `web/js/backup.js` | Settings → **Library backup** (`mountBackup`): the backup file, and restoring from it. The same file in Rock ID and Addonaut. |
-| `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
-| `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
-| `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older), and the warning as it nears 500 recipes. |
-| `web/js/links.js` | Links that open one saved recipe (`#recipe=<id>`) or one day on the plan (`#plan=YYYY-MM-DD`). |
-| `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
-| `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
-| `web/js/setup-link.js` | The setup link (**Copy link**) that sets up another phone in one tap. |
-| `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
-| `web/js/dialog.js` | The "are you sure?" box, used in place of the browser's own. |
-| `web/js/icons.js` | The app's line icons. |
-| `web/js/theme.js` | Settings → **Appearance**: Light, Dark or System, kept per device. |
-| `web/js/version.js` | App version shown in the header. |
-| `web/styles.css`, `web/fonts/` | Design tokens and styles (light and night), self-hosted fonts. |
-| `scripts/stamp-site.mjs` | Adds a per-deploy `?v=` to every script and stylesheet so browsers never mix old and new files, and builds in the relay URL. |
-| `relay/` | The Cloudflare Worker: Brave proxy, JSON-LD extraction, Kroger OAuth/products/cart, recipe library, shared prefs. |
-| `eval/` | 50 real recipe lines, each with the product it should match, plus the scoring script. |
-| `test/`, `relay/test/` | Unit tests (`npm test`, no dependencies). |
-| `docs/build-plan.md` | The original build plan. |
-| `docs/screenshots/` | README screenshots; `make/take.mjs` retakes them against sample data. |
-| `CLAUDE.md` | Working rules for Claude Code: version bumps, design language, checks before pushing. |
-
-## Run your own DinnerCart
-
-One person per household does this once, in about 30–45 minutes. Nothing in
-the code needs editing: the site and relay work out their addresses from your
-GitHub account and repository name.
-
-### 0. Fork
-
-Fork this repository on GitHub (or copy it into a new repository). Keep the
-name `DinnerCart` or pick your own. The site will live at
-`https://<your-github-name>.github.io/<repo-name>/`.
-
-Then do these in order. Each step tells you what to save; the GitHub settings
-table in step 4 collects them all.
-
-### 1. Kroger developer app (do this first; it's the riskiest part)
-
-1. Sign up at <https://developer.kroger.com> and create an application in the **Production** environment.
-2. API products: **Cart**, **Locations**, **Products** (scopes `cart.basic:write` and `product.compact`). Profile isn't needed.
-3. Redirect URI: `https://dinnercart-relay.<your-subdomain>.workers.dev/kroger/oauth/callback`.
-   You'll know the exact Worker URL after the first deploy (step 4). You can edit the URI later.
-4. Save the **client ID** and **client secret**.
-
-### 2. Brave Search API
-
-Create an account at <https://api-dashboard.search.brave.com>, subscribe to
-the free/credit Search plan (check the current terms; at the time of the plan
-new accounts got about $5/month of credit, roughly 1,000 queries), and save the
-**API key**. Each recipe search uses up to 3 queries. Results are cached in KV
-for 7 days, so repeat searches are free.
-
-### 3. Cloudflare
-
-1. Create a free Cloudflare account.
-2. Go to **Storage & Databases → KV → Create namespace**, name it `dinnercart`, and save its **namespace ID**.
-3. Go to **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"** template, and save the **token**.
-4. Save your **account ID** (shown on the Workers & Pages overview page).
-
-### 4. GitHub repository settings
-
-**Settings → Secrets and variables → Actions**:
-
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `CLOUDFLARE_API_TOKEN` | from step 3 |
-| Secret | `CLOUDFLARE_ACCOUNT_ID` | from step 3 |
-| Secret | `BRAVE_API_KEY` | from step 2 |
-| Secret | `KROGER_CLIENT_ID` | from step 1 |
-| Secret | `KROGER_CLIENT_SECRET` | from step 1 |
-| Secret | `RELAY_PASSWORD` | a long random string, e.g. `openssl rand -base64 24` |
-| Secret | `GEMINI_API_KEY` | optional, for the eval workflow (step 5) |
-| Variable | `KV_NAMESPACE_ID` | from step 3 (a secret works too) |
-| Variable | `RELAY_URL` | the Worker URL, after the first deploy. Built into the site so nobody has to type it; also used by the eval workflow |
-| Variable | `APP_URL` | optional: only if the site isn't at your GitHub Pages address (e.g. a custom domain) |
-
-Also in repository **Settings**:
-- **General → Default branch:** `main`. The deploy workflows run on pushes to `main`.
-- **Pages → Build and deployment → Source:** GitHub Actions.
-- **Environments → `github-pages` → Deployment branches:** must allow `main`. GitHub creates this rule for whichever branch was the default when Pages was turned on.
-
-Push to `main`, or run both workflows from the **Actions** tab. The *Deploy
-relay* workflow publishes the Worker, pushes the four Worker secrets, and
-points the relay at your site (`https://<owner>.github.io/<repo>/`, or
-`APP_URL`). The relay only answers browsers from that site and
-`http://localhost:8080`. The *Deploy site* workflow publishes `web/` to your
-GitHub Pages address.
-
-The first relay deploy prints the Worker URL. Save it as the `RELAY_URL`
-variable, add its `/kroger/oauth/callback` to the Kroger app (step 1), then
-run *Deploy site* again from the Actions tab so the site picks it up. After
-that, every push to `main` deploys whatever changed.
-
-### 5. Gemini key (each person, on each device)
-
-Get a free key at <https://aistudio.google.com/apikey> (Settings → Gemini → **Get key** opens it). The free tier may use
-prompts for training, which is fine for this app. The key is pasted into the
-app's Settings and stored only in that browser's localStorage.
-
-### 6. In the app
-
-1. Open the site → **Settings** (the gear). Under **This device → Relay**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
-2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
-3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
-4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.
-5. Set the search defaults (max time, servings, minimum rating), your "what to leave out" list, your shopping preferences (optional, see *Pick and send*), and the pantry staples list. Pantry items are never added to the cart.
-
-Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device. The Gemini key is also shared with Rock ID and Addonaut in the same browser, so it's pasted once for all three.
-
-**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. Rock ID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
-
-**Library backup** (the last card in Settings) saves the household's recipes, ratings, Cook steps, meal plan and household settings to one file. It holds no passwords, keys or Fred Meyer login. **Restore from backup** puts all of that back exactly as it was in the file, for the whole household. It says what comes back, what changes and what is deleted, and asks first. The relay holds the only other copy, so make a backup now and then.
-
-Save holds 500 recipes. From 450 the Save tab says how full it is, and once it's full the app asks before a new recipe pushes out the one saved or picked longest ago.
-
-### 7. The rest of the household
-
-On a phone that's set up, go to **Settings → Gemini → Copy link** and send it
-to the other phone (it copies the link, or uses the share sheet where copying isn't allowed). Opening it
-saves the relay password, your Gemini key and your model on that phone, so you share one
-free Gemini quota. If the phone already has a different key or relay, it asks before replacing it. To use their own, they paste their key in and tap **Save key**. The settings travel in the part of the
-link after `#`, which browsers never send to any server. The link does carry
-the relay password, so only send it within your household.
-
-### 8. Put it on the home screen
-
-Add the site to each phone's home screen (Safari: Share → **Add to Home
-Screen**; Chrome on Android: ⋮ → **Add to Home screen** or **Install app**).
-It then opens as its own app, on Search, instead of a new browser tab each
-time. If an icon was added before version 1.30, remove it and add it again.
-
-On an iPhone the home-screen app keeps its own storage, apart from Safari, so
-it starts at Settings the first time. Paste a setup link
-from **Copy link** into **Setup link** (in the Gemini section) and tap **Use link**,
-or type the settings in.
 
 ## Using it
 
@@ -364,7 +190,161 @@ The Kroger cart API is **write-only**: DinnerCart can add items but can't see
 or remove them. If you press *Send again*, the items are added a second time,
 and the app asks you to confirm first.
 
-## Development
+## Add to your Home Screen
+
+- **iPhone or iPad (Safari):** Share → **Add to Home Screen**
+- **Android (Chrome or Edge):** ⋮ → **Add to Home screen**, or **Install app**
+
+It then opens as its own app, on Search, instead of a new browser tab each
+time. If an icon was added before version 1.30, remove it and add it again.
+
+On an iPhone the home-screen app keeps its own storage, apart from Safari, so
+it starts at Settings the first time. Paste a setup link
+from **Copy link** into **Setup link** (in the Gemini section) and tap **Use link**,
+or type the settings in.
+
+## Data and backup
+
+Recipes, ratings, the meal plan and household settings are kept on the household's relay, in Cloudflare. The relay password and Gemini key stay in each phone's browser. What you type, recipe text and ingredient lines go to Google's Gemini, and searches go to Brave and Kroger through the relay.
+
+**Sign out** (at the bottom of This device) forgets everything DinnerCart keeps on that phone: the relay password, the Gemini key and its searches, picks and list. RockID and Addonaut keep the Gemini key. **Forget config** in the Gemini section forgets the key and model in DinnerCart only. Saved recipes, the meal plan, household settings and the Fred Meyer connection stay, since they belong to the household; Fred Meyer has its own **Disconnect**, which signs out both of you.
+
+**Library backup** (the last card in Settings) saves the household's recipes, ratings, Cook steps, meal plan and household settings to one file. It holds no passwords, keys or Fred Meyer login. **Restore from backup** puts all of that back exactly as it was in the file, for the whole household. It says what comes back, what changes and what is deleted, and asks first. The relay holds the only other copy, so make a backup now and then.
+
+Save holds 500 recipes. From 450 the Save tab says how full it is, and once it's full the app asks before a new recipe pushes out the one saved or picked longest ago.
+
+## Run your own DinnerCart
+
+Each household runs its own copy: its own site, relay, Fred Meyer login, shared
+recipes, meal plan and password.
+
+One person per household does this once, in about 30–45 minutes. Nothing in
+the code needs editing: the site and relay work out their addresses from your
+GitHub account and repository name.
+
+### 0. Fork
+
+Fork this repository on GitHub (or copy it into a new repository). Keep the
+name `DinnerCart` or pick your own. The site will live at
+`https://<your-github-name>.github.io/<repo-name>/`.
+
+Then do these in order. Each step tells you what to save; the GitHub settings
+table in step 4 collects them all.
+
+### 1. Kroger developer app (do this first; it's the riskiest part)
+
+1. Sign up at <https://developer.kroger.com> and create an application in the **Production** environment.
+2. API products: **Cart**, **Locations**, **Products** (scopes `cart.basic:write` and `product.compact`). Profile isn't needed.
+3. Redirect URI: `https://dinnercart-relay.<your-subdomain>.workers.dev/kroger/oauth/callback`.
+   You'll know the exact Worker URL after the first deploy (step 4). You can edit the URI later.
+4. Save the **client ID** and **client secret**.
+
+### 2. Brave Search API
+
+Create an account at <https://api-dashboard.search.brave.com>, subscribe to
+the free/credit Search plan (check the current terms; at the time of the plan
+new accounts got about $5/month of credit, roughly 1,000 queries), and save the
+**API key**. Each recipe search uses up to 3 queries. Results are cached in KV
+for 7 days, so repeat searches are free.
+
+### 3. Cloudflare
+
+1. Create a free Cloudflare account.
+2. Go to **Storage & Databases → KV → Create namespace**, name it `dinnercart`, and save its **namespace ID**.
+3. Go to **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"** template, and save the **token**.
+4. Save your **account ID** (shown on the Workers & Pages overview page).
+
+### 4. GitHub repository settings
+
+**Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `CLOUDFLARE_API_TOKEN` | from step 3 |
+| Secret | `CLOUDFLARE_ACCOUNT_ID` | from step 3 |
+| Secret | `BRAVE_API_KEY` | from step 2 |
+| Secret | `KROGER_CLIENT_ID` | from step 1 |
+| Secret | `KROGER_CLIENT_SECRET` | from step 1 |
+| Secret | `RELAY_PASSWORD` | a long random string, e.g. `openssl rand -base64 24` |
+| Secret | `GEMINI_API_KEY` | optional, for the eval workflow (step 5) |
+| Variable | `KV_NAMESPACE_ID` | from step 3 (a secret works too) |
+| Variable | `RELAY_URL` | the Worker URL, after the first deploy. Built into the site so nobody has to type it; also used by the eval workflow |
+| Variable | `APP_URL` | optional: only if the site isn't at your GitHub Pages address (e.g. a custom domain) |
+
+Also in repository **Settings**:
+- **General → Default branch:** `main`. The deploy workflows run on pushes to `main`.
+- **Pages → Build and deployment → Source:** GitHub Actions.
+- **Environments → `github-pages` → Deployment branches:** must allow `main`. GitHub creates this rule for whichever branch was the default when Pages was turned on.
+
+Push to `main`, or run both workflows from the **Actions** tab. The *Deploy
+relay* workflow publishes the Worker, pushes the four Worker secrets, and
+points the relay at your site (`https://<owner>.github.io/<repo>/`, or
+`APP_URL`). The relay only answers browsers from that site and
+`http://localhost:8080`. The *Deploy site* workflow publishes `web/` to your
+GitHub Pages address.
+
+The first relay deploy prints the Worker URL. Save it as the `RELAY_URL`
+variable, add its `/kroger/oauth/callback` to the Kroger app (step 1), then
+run *Deploy site* again from the Actions tab so the site picks it up. After
+that, every push to `main` deploys whatever changed.
+
+### 5. Gemini key (each person, on each device)
+
+Get a free key at <https://aistudio.google.com/apikey> (Settings → Gemini → **Get key** opens it). The free tier may use
+prompts for training, which is fine for this app. The key is pasted into the
+app's Settings and stored only in that browser's localStorage.
+
+### 6. In the app
+
+1. Open the site → **Settings** (the gear). Under **This device → Relay**, enter the relay password and press **Save**. The relay URL is already built in (leave it blank) if you set `RELAY_URL`. Then paste the Gemini key in the **Gemini** section below it and press **Save key**, which checks the key with Google first (free).
+2. Press **Check setup**. It checks the relay, the Worker secrets, Gemini, and a real Fred Meyer product search.
+3. Under **Household (shared)**, press **Connect Fred Meyer** and log in once. The refresh token is stored in Workers KV and shared by both of you.
+4. Enter your ZIP → **Find stores** → choose your Fred Meyer, and choose pickup or delivery.
+5. Set the search defaults (max time, servings, minimum rating), your "what to leave out" list, your shopping preferences (optional, see *Pick and send*), and the pantry staples list. Pantry items are never added to the cart.
+
+Everything under Household is saved on the relay, so both of you share it. The relay URL, password and Gemini key are per device. The Gemini key is also shared with RockID and Addonaut in the same browser, so it's pasted once for all three.
+
+### 7. The rest of the household
+
+On a phone that's set up, go to **Settings → Gemini → Copy link** and send it
+to the other phone (it copies the link, or uses the share sheet where copying isn't allowed). Opening it
+saves the relay password, your Gemini key and your model on that phone, so you share one
+free Gemini quota. If the phone already has a different key or relay, it asks before replacing it. To use their own, they paste their key in and tap **Save key**. The settings travel in the part of the
+link after `#`, which browsers never send to any server. The link does carry
+the relay password, so only send it within your household.
+
+### 8. Put it on the home screen
+
+See [Add to your Home Screen](#add-to-your-home-screen), on each phone.
+
+## How it works
+
+```
+ Browser (GitHub Pages, /web)                     Cloudflare Worker (/relay)
+ ───────────────────────────                      ──────────────────────────
+ criteria ─► Gemini: 3 search queries
+          ─────────────────────────────────────► /search  ─► Brave Search
+          ─────────────────────────────────────► /recipe  ─► recipe page → JSON-LD
+ filter (time, rating, leave-out, Easy)                      (cached in KV)
+          ─► Gemini: rank, user picks
+ ingredients ─► Gemini: normalize lines
+          ─────────────────────────────────────► /kroger/products ─► Kroger API
+          ─► Gemini: choose product + count
+ review screen (swap / remove / qty)
+          ─────────────────────────────────────► /kroger/cart ─► PUT /cart/add
+ Cook: the page's own steps ─► Gemini: easy steps, checked
+          ─────────────────────────────────────► /library (kept with saved recipes)
+ Plan: the week's dinners, who's cooking
+          ─────────────────────────────────────► /plan
+```
+
+The relay exists because browsers can't call Brave or recipe sites directly
+(CORS), and the Kroger client secret can't live in a public web page. Every
+relay request needs the relay password in the `X-Relay-Password` header. The
+only exception is the Kroger OAuth callback, which is authenticated by a
+single-use `state` value.
+
+## Local development
 
 The app version lives in `web/js/version.js` and shows in the header. Bump it with every change so you can tell whether a browser has the latest build. GitHub Pages can cache the page for up to 10 minutes. The deploy stamps every file with the commit, so a page always loads code from its own deploy.
 
@@ -413,6 +393,38 @@ error in the run's summary. Locally, set `GEMINI_MODEL` to pick the model.
 To lock a case to the exact product, add `"upcs": ["0001111041700"]` to its
 `expect`.
 
+## Repository layout
+
+| Path | What |
+|---|---|
+| `web/` | The static site. Plain HTML and ES modules, no build step. |
+| `web/js/app.js` | UI controller: views, events, settings. |
+| `web/js/resolver.js` | Ingredient resolver (normalize → pantry → merge → search → pick → package count). Shared with the eval. |
+| `web/js/units.js` | Unit conversion and Kroger size parsing (`"6 ct / 12 fl oz"`, `"1/2 gal"`…). |
+| `web/js/recipes.js` | Query generation (Search, Suggest and New), structured filters, Gemini ranking. |
+| `web/js/gemini.js` | Gemini client, shared with RockID and Addonaut (the same file in each repo): the shared key, the model, errors, Test, setup links, and the Gemini section of Settings (`mountSettings`), so it looks and reads the same in all three. |
+| `web/js/backup.js` | Settings → **Library backup** (`mountBackup`): the backup file, and restoring from it. The same file in RockID and Addonaut. |
+| `web/js/suggestions.js` | Rotating "What sounds good?" ideas and the daily Gemini batch. |
+| `web/js/cook.js`, `web/js/cook-view.js` | Cook: easy steps written by Gemini from the recipe's own method, amount scaling, and the Cook screen (ticks, timers, screen stays on). |
+| `web/js/library.js` | Save tab grouping (This week / Last week / Last 30 days / Older), and the warning as it nears 500 recipes. |
+| `web/js/links.js` | Links that open one saved recipe (`#recipe=<id>`) or one day on the plan (`#plan=YYYY-MM-DD`). |
+| `web/js/plan.js` | Plan tab: weeks and days, linking a typed meal to a saved recipe, cook names. |
+| `web/js/config.js` | The relay URL, filled in at deploy from the `RELAY_URL` repository variable. |
+| `web/js/setup-link.js` | The setup link (**Copy link**) that sets up another phone in one tap. |
+| `web/js/kroger.js`, `web/js/kroger-shared.js` | Product search and store lookup through the relay; product and store formatting used by the relay. |
+| `web/js/dialog.js` | The "are you sure?" box, used in place of the browser's own. |
+| `web/js/icons.js` | The app's line icons. |
+| `web/js/theme.js` | Settings → **Appearance**: Light, Dark or System, kept per device. |
+| `web/js/version.js` | App version shown in the header. |
+| `web/styles.css`, `web/fonts/` | Design tokens and styles (light and night), self-hosted fonts. |
+| `scripts/stamp-site.mjs` | Adds a per-deploy `?v=` to every script and stylesheet so browsers never mix old and new files, and builds in the relay URL. |
+| `relay/` | The Cloudflare Worker: Brave proxy, JSON-LD extraction, Kroger OAuth/products/cart, recipe library, shared prefs. |
+| `eval/` | 50 real recipe lines, each with the product it should match, plus the scoring script. |
+| `test/`, `relay/test/` | Unit tests (`npm test`, no dependencies). |
+| `docs/build-plan.md` | The original build plan. |
+| `docs/screenshots/` | README screenshots; `make/take.mjs` retakes them against sample data. |
+| `CLAUDE.md` | Working rules for Claude Code: version bumps, design language, checks before pushing. |
+
 ## Relay API
 
 All routes need `X-Relay-Password`, except the OAuth callback.
@@ -451,30 +463,13 @@ the original page's instructions, and always links to the source page.
 - Pages that block bots or have no `schema.org/Recipe` markup are skipped. They're listed under "couldn't be read" with the reason.
 - Free Cloudflare Workers get 10 ms of CPU per request. That's why each recipe page is parsed in its own request.
 - Cook needs the recipe page to publish its steps in `schema.org/Recipe` markup; pages that don't just link to the original. Gemini's rewrite is checked for missing ingredients and temperatures, but it can still get something wrong, so glance at the original for anything critical.
-- The Gemini free tier is rate-limited. DinnerCart uses Flash-Lite (`gemini-flash-lite-latest`) by default, which has the free tier's highest limits; Google keeps that name pointed at its current stable Flash-Lite. A search uses about 2 requests, Match 2 to 3, Cook 1 to 2. Nothing switches models by itself: another model can be picked in Settings → This device → Advanced, on that device only, and some (Pro) have no free allowance at all. A request that hits the per-minute limit or finds Gemini overloaded is retried after a short wait; one that isn't done within a minute, or hits the daily limit, says so (the daily limit resets at midnight Pacific). **Test key** checks the key (which costs nothing) and times one short request; **Check setup** also shows how long Gemini has taken on this device. Errors say what happened in plain words, with Google's own words under Details. Adding billing to the Gemini key raises the limits. The client is `web/js/gemini.js`, the same file as in Rock ID and Addonaut: change it in one repo, then copy it to the other two.
-
-## License
-
-MIT. See [LICENSE](LICENSE). The fonts and borrowed icons keep their own licenses, listed below.
+- The Gemini free tier is rate-limited. DinnerCart uses Flash-Lite (`gemini-flash-lite-latest`) by default, which has the free tier's highest limits; Google keeps that name pointed at its current stable Flash-Lite. A search uses about 2 requests, Match 2 to 3, Cook 1 to 2. Nothing switches models by itself: another model can be picked in Settings → This device → Advanced, on that device only, and some (Pro) have no free allowance at all. A request that hits the per-minute limit or finds Gemini overloaded is retried after a short wait; one that isn't done within a minute, or hits the daily limit, says so (the daily limit resets at midnight Pacific). **Test key** checks the key (which costs nothing) and times one short request; **Check setup** also shows how long Gemini has taken on this device. Errors say what happened in plain words, with Google's own words under Details. Adding billing to the Gemini key raises the limits. The client is `web/js/gemini.js`, the same file as in RockID and Addonaut: change it in one repo, then copy it to the other two.
 
 ## Credits
 
 - Fonts: [Fraunces](https://github.com/undercasetype/Fraunces) and [Inter](https://github.com/rsms/inter), both under the SIL Open Font License, self-hosted in `web/fonts/`.
 - Icons: drawn for DinnerCart, except the three family-rating faces (mood-happy, mood-empty, mood-sad) and the warning sign (alert-triangle), which are from [Tabler Icons](https://tabler.io/icons) (MIT License, © 2020-2024 Paweł Kuna).
 
-## Build plan status
+## License
 
-- [x] Kroger: OAuth (authorization code + refresh), product search, location search, batched cart add through the relay. The relay is required because the client secret and the user tokens must not live in the browser, and because Kroger's answers carry no CORS header for browsers.
-- [x] Ingredient resolver + 50-line eval set + scoring script.
-- [x] Recipe search: Brave + JSON-LD extraction in the Worker.
-- [x] UI: criteria, results, review screen, settings (Gemini key, relay password, store, pantry), plus Suggest, New, daily ideas and the Tomato & Basil design.
-- [x] Saved recipe library, plus KV caching of parsed recipes and search results.
-
-Added since: Cook (easy, scaled, checked steps with timers), the Easy filter,
-Suggest, New and daily ideas,
-shopping preferences and usual products, the Fred Meyer cart and orders links,
-the one-tap setup link, and deploys that work for any fork.
-
-Out of scope for the MVP: meal planning, price/coupon optimization, nutrition
-tracking, learning from past orders (beyond the usual products you pick). One relay serves one household; other
-households run their own copy (see above).
+MIT. See [LICENSE](LICENSE). The fonts and borrowed icons keep their own licenses, listed above.
