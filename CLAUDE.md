@@ -8,6 +8,13 @@ owners can tell which build they have. Use semver: patch for fixes, minor
 for features or behavior changes. Mention the new version when reporting
 the change.
 
+## Style
+
+This app follows the app style guide (`2026-12-25-app-style-guide.md` in the private `notes` repo), shared by
+HarkenJot, DinnerCart, RockID, Addonaut, AtomiTron and AlphaBrick. Before changing anything people can see, read
+the part it touches. Before asking for a look or a merge, do its section "Before Jarret looks": run the style
+check, compare with the sibling apps, look for the same fault in all six, and say what only a real device can show.
+
 ## Design language: "Tomato & Basil"
 
 - Colors are CSS variables at the top of `web/styles.css`: crisp near-white with
