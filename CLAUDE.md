@@ -79,9 +79,11 @@ check, compare with the sibling apps, look for the same fault in all six, and sa
   same style instead (24px grid, 1.75 stroke, round caps, currentColor).
   An icon borrowed from an open-source set in that style (e.g. Tabler, MIT) is
   fine; credit it in a comment next to it and in the README's Credits.
-- App icon: `web/icon.svg` is the master (also the header logo). If it changes,
-  re-render `web/favicon-32.png` (32px), `web/apple-touch-icon.png` (180px)
-  from it, and run `node scripts/android-icons.mjs` for the manifest's
+- App icon: `web/icon.svg` is the master, square (also the header logo, which
+  rounds it in CSS). `web/icon-rounded.svg` is the same with `rx="22"` on the
+  background, for the browser tab and the README. If the master changes, copy it
+  there, re-render `web/favicon-32.png` (32px) from the rounded one and
+  `web/apple-touch-icon.png` (180px, square) from the master, and run `node scripts/android-icons.mjs` for the manifest's
   `web/icon-android-192.png` and `web/icon-android-512.png`. Those hold the same
   drawing smaller, since Android trims the icon to a circle or a rounded square.
 
