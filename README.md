@@ -1,6 +1,6 @@
 # DinnerCart
 
-<img width="120" height="120" alt="DinnerCart icon" src="web/icon.svg"/>
+<img width="120" height="120" alt="DinnerCart icon" src="web/icon-rounded.svg"/>
 
 **Find recipes and fill your cart**
 
