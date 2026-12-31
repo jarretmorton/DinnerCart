@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_MODEL, createGemini, explainError, forgetKey, listModels, loadKey, loadModel, makeSetupLink,
+  DEFAULT_MODEL, GeminiError, createGemini, explainError, forgetKey, listModels, loadKey, loadModel, makeSetupLink,
   maskKey, msUntilMidnightPacific, parseJson, readSetupLink, retryDelayMs, saveKey, saveModel, testGemini, waitText,
 } from '../web/js/gemini.js';
 
@@ -145,6 +145,11 @@ test('helpers: waits, reset time, masking', () => {
   const e = explainError(429, { error: { message: 'Quota exceeded: GenerateRequestsPerDayPerProjectPerModel' } }, 'm', { now: Date.parse('2026-12-25T20:00:00Z') });
   assert.equal(e.kind, 'daily');
   assert.match(e.message, /resets in about 12 hours/);
+  // Settings can fix it only when another model, with its own limit, can be picked there.
+  assert.equal(e.settings, true);
+  assert.equal(explainError(429, { error: { message: 'PerDay' } }, DEFAULT_MODEL).settings, false);
+  for (const kind of ['key', 'region', 'model', 'no-free']) assert.equal(new GeminiError('', { kind }).settings, true, kind);
+  for (const kind of ['limit', 'busy', 'network', 'json']) assert.equal(new GeminiError('', { kind }).settings, false, kind);
   assert.equal(maskKey(KEY), `AIza…${KEY.slice(-4)}`);
   assert.equal(maskKey(''), '');
 });

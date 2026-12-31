@@ -39,7 +39,7 @@ export function createCookView({ root, timersEl, toast, onClose = () => {} }) {
     if (!cook) {
       root.innerHTML = `<div class="cook-sheet">${head}
         ${error
-          ? `<div class="status error">${h(error)}</div><div class="actions">${current.noSteps ? '' : '<button data-cook="retry">Try again</button>'}${original('Open the original recipe')}</div>`
+          ? `<div class="status error">${h(error)}</div><div class="actions">${current.settings ? '<button class="go" data-cook="settings">Open Settings</button>' : ''}${current.noSteps ? '' : '<button data-cook="retry">Try again</button>'}${original('Open the original recipe')}</div>`
           : '<div class="status busy">Writing easy steps…</div>'}
       </div>`;
       return;
@@ -89,6 +89,7 @@ export function createCookView({ root, timersEl, toast, onClose = () => {} }) {
     } catch (err) {
       if (current !== target) return;
       current.noSteps = err instanceof NoStepsError;
+      current.settings = Boolean(err.settings);
       current.error = current.noSteps
         ? "This recipe page doesn't share its steps in a way DinnerCart can read."
         : `Couldn't write the steps: ${err.message}`;
@@ -118,9 +119,15 @@ export function createCookView({ root, timersEl, toast, onClose = () => {} }) {
     onClose();
   }
 
-  function close() {
-    if (history.state?.cook) history.back(); // popstate does the rest
-    else shut();
+  // then: what to do once Cook has closed.
+  function close(then) {
+    if (history.state?.cook) {
+      if (then) window.addEventListener('popstate', then, { once: true });
+      history.back(); // popstate does the rest
+    } else {
+      shut();
+      then?.();
+    }
   }
 
   window.addEventListener('popstate', () => { if (current && !history.state?.cook) shut(); });
@@ -205,6 +212,7 @@ export function createCookView({ root, timersEl, toast, onClose = () => {} }) {
     switch (el.dataset.cook) {
       case 'close': return close();
       case 'retry': return load();
+      case 'settings': return close(() => { location.hash = 'settings'; });
       case 'servings':
         current.servings = Math.max(1, Math.min(40, current.servings + Number(el.dataset.delta)));
         return render();
