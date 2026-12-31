@@ -242,6 +242,7 @@ button[hidden] { display: none; }
 
 .status { padding: 10px 14px; border-radius: 12px; margin-bottom: 16px; background: var(--basil-soft); }
 .status.error { background: var(--warn-soft); color: var(--warn); }
+.status > button { display: flex; margin-top: 10px; }
 .status.busy::before { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

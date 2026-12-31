@@ -56,10 +56,18 @@ const gemini = () => createGemini({ apiKey: loadKey(), model: loadModel('dinnerc
 
 // ---------------------------------------------------------------- helpers
 
-function setStatus(el, text, kind = 'busy') {
+// settings: Settings can fix it, so the message comes with a button that opens it.
+function setStatus(el, text, kind = 'busy', { settings = false } = {}) {
   el.hidden = !text;
   el.className = `status ${kind}`;
   el.textContent = text || '';
+  if (!settings) return;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'go';
+  open.textContent = 'Open Settings';
+  open.addEventListener('click', () => { location.hash = 'settings'; });
+  el.append(open);
 }
 
 // Only <main> scrolls, under the banner (see styles.css).
@@ -99,7 +107,7 @@ async function guarded(statusEl, fn) {
     return true;
   } catch (err) {
     console.error(err);
-    if (statusEl) setStatus(statusEl, err.message, 'error');
+    if (statusEl) setStatus(statusEl, err.message, 'error', { settings: err.settings });
     else toast(err.message, 'error');
     return false;
   } finally {
@@ -319,8 +327,7 @@ async function runSearch(event) {
   event.preventDefault();
   const status = $('#find-status');
   if (!configured()) {
-    toast('Finish Settings first (relay URL, password, Gemini key).', 'error');
-    location.hash = 'settings';
+    setStatus(status, 'Finish Settings first (relay URL, password, Gemini key).', 'error', { settings: true });
     return syncButtons();
   }
   // Search, Suggest (more like your saved recipes) or New (unlike them).
@@ -537,8 +544,7 @@ async function buildCart() {
   const status = $('#cart-status');
   if (!configured() || !prefs.store?.locationId) {
     syncButtons();
-    location.hash = 'settings';
-    return toast(configured() ? 'Choose your Fred Meyer store first.' : 'Finish Settings first.', 'error');
+    return setStatus(status, configured() ? 'Choose your Fred Meyer store first.' : 'Finish Settings first.', 'error', { settings: true });
   }
   await guarded(status, async () => {
     const recipes = state.selected.map((s) => ({ name: s.recipe.name, ingredients: s.recipe.ingredients || [], scale: scaleFor(s.recipe, s.servings) }));
@@ -1038,7 +1044,7 @@ async function loadCook(recipe, { fresh = false } = {}) {
   if (saved?.cook && !fresh) return saved.cook;
   let cook = fresh ? null : storage.loadCook(recipe.url);
   if (!cook) {
-    if (!configured()) throw new Error('finish Settings first.');
+    if (!configured()) throw Object.assign(new Error('finish Settings first.'), { settings: true });
     let { instructions } = recipe;
     if (!Array.isArray(instructions)) {
       // Pages read before Cook existed were cached without their steps: fetch again.
